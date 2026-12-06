@@ -1,7 +1,7 @@
 defmodule AuthDemo.Pages.Login do
   use Nex
 
-  def mount(_params) do
+  def mount(_req) do
     flash = Flash.pop_all()
     %{flash: flash}
   end
@@ -18,7 +18,7 @@ defmodule AuthDemo.Pages.Login do
       <% end %>
 
       <div class="bg-white rounded-lg shadow p-6">
-        <form action="/login" method="post" hx-post="/login" hx-target="body" hx-push-url="/" data-testid="auth-login-form">
+        <form action="/login/authenticate" method="post" hx-post="/login/authenticate" data-testid="auth-login-form">
           <div class="mb-4">
             <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
             <input type="email" name="email" placeholder="admin@example.com"
@@ -49,7 +49,7 @@ defmodule AuthDemo.Pages.Login do
     """
   end
 
-  def login(req) do
+  def authenticate(req) do
     email = req.body["email"]
     password = req.body["password"]
 

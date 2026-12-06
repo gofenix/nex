@@ -1,15 +1,19 @@
-defmodule BestofEx.Pages.Tags.Show do
+defmodule BestofEx.Pages.Tags.Slug do
   use Nex
 
-  def mount(%{"slug" => slug}) do
+  def mount(req) do
+    slug = req.query["slug"]
     tag = get_tag(slug)
-    projects = get_tag_projects(slug)
 
-    %{
-      title: "#{tag["name"] || slug} - Best of Elixir",
-      tag: tag,
-      projects: projects
-    }
+    if tag do
+      %{
+        title: "#{tag["name"]} - Best of Elixir",
+        tag: tag,
+        projects: get_tag_projects(slug)
+      }
+    else
+      Nex.status(404)
+    end
   end
 
   def render(assigns) do
@@ -69,9 +73,9 @@ defmodule BestofEx.Pages.Tags.Show do
   end
 
   defp get_tag(slug) do
-    case NexBase.from("tags") |> NexBase.eq(:slug, slug) |> NexBase.run() do
+    case NexBase.from("bestofex_tags") |> NexBase.eq(:slug, slug) |> NexBase.run() do
       {:ok, [tag | _]} -> tag
-      _ -> %{}
+      _ -> nil
     end
   end
 

@@ -4,15 +4,10 @@ NexBase is Nex's companion database package. It provides a fluent query builder 
 
 ## 1. Installation
 
-Add NexBase to your `mix.exs`:
+Add this entry to the existing dependency list in your generated project's `mix.exs`.
 
 ```elixir
-defp deps do
-  [
-    {:nex_core, "~> 0.3"},
-    {:nex_base, "~> 0.3"}
-  ]
-end
+{:nex_base, "~> 0.4.3"}
 ```
 
 ## 2. Application Startup

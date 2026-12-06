@@ -1,7 +1,7 @@
 defmodule AuthDemo.Pages.Index do
   use Nex
 
-  def mount(_params) do
+  def mount(_req) do
     user = Session.get(:user)
     theme = Cookie.get(:theme, "light")
     flash = Flash.pop_all()

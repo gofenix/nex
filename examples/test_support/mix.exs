@@ -23,7 +23,7 @@ defmodule NexExamplesTestSupport.MixProject do
       {:jason, "~> 1.4"},
       {:mint, "~> 1.7"},
       {:req, "~> 0.5.15"},
-      {:websockex, "~> 0.4.3"}
+      {:websockex, "~> 0.5.1"}
     ]
   end
 end

@@ -27,15 +27,15 @@ defmodule MyApp.Api.Chat do
   end
 
   # Called when a message is received from the client
-  def handle_message({:text, message}, state) do
+  def handle_message(message, state) do
     # Broadcast to all subscribers
-    Nex.WebSocket.broadcast("chat_room:general", {:text, "\#{state.user_id}: \#{message}"})
+    Nex.WebSocket.broadcast("chat_room:general", {:text, "#{state.user_id}: #{message}"})
     {:ok, state}
   end
 
   # Called when the client disconnects
-  def handle_disconnect(_state) do
-    :ok
+  def handle_disconnect(state) do
+    {:ok, state}
   end
 end
 ```
@@ -52,14 +52,14 @@ ws.send("Hello world!");
 
 ## Rate Limiting (Nex.RateLimit)
 
-Nex includes an ETS-based sliding window rate limiter to protect your endpoints.
+Nex includes an ETS-based rate limiter to protect your endpoints.
 
 ### Configuration
 
-In your `application.ex` or `config/config.exs`:
+Pass `rate_limit: [max: 100, window: 60]` to `{Nex.Supervisor, opts}` when supervising Nex directly, or set it at application startup:
 
 ```elixir
-Application.put_env(:nex_core, :rate_limit, max: 100, window: 60)
+Nex.Config.configure(rate_limit: [max: 100, window: 60])
 # Allows 100 requests per 60 seconds per IP
 ```
 
@@ -68,30 +68,26 @@ Application.put_env(:nex_core, :rate_limit, max: 100, window: 60)
 The easiest way to use the rate limiter is by adding `Nex.RateLimit.Plug` to your middleware pipeline:
 
 ```elixir
-Application.put_env(:nex_core, :plugs, [
-  Nex.RateLimit.Plug,
-  MyApp.Plugs.Auth
-])
+Nex.Config.configure(plugs: [Nex.RateLimit.Plug, MyApp.Plugs.Auth])
 ```
 
 When the limit is exceeded, the plug automatically halts the request and returns an HTTP 429 status with `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers.
 
 ### Manual Rate Limiting
 
-You can also use the rate limiter manually in your actions or APIs:
+You can also limit attempts by an application key, such as the submitted account email. In this example, `authenticate/1` is your application function and returns a `Nex.Response`.
 
 ```elixir
 def login(req) do
-  client_ip = req.remote_ip |> :inet.ntoa() |> to_string()
-  
-  # Allow 5 login attempts per 15 minutes per IP
-  case Nex.RateLimit.check({:login_attempt, client_ip}, max: 5, window: 900) do
-    :ok ->
-      # Process login
-      
-    {:error, :rate_limited} ->
-      Nex.Flash.put(:error, "Too many login attempts. Please try again later.")
-      {:redirect, "/login"}
+  case req.body do
+    %{"email" => email} when is_binary(email) and email != "" ->
+      case Nex.RateLimit.check({:login_attempt, email}, max: 5, window: 900) do
+        :ok -> authenticate(req.body)
+        {:error, :rate_limited} -> Nex.status(429, "Too many login attempts")
+      end
+
+    _ ->
+      Nex.status(400, "Email is required")
   end
 end
 ```

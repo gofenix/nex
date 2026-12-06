@@ -83,13 +83,14 @@ mix nex.new my_app --starter saas
  ### HTMX and SSR
 
 - HTML-first rendering with HEEx templates
-- HTMX integration out of the box (`Nex.HTMX` helpers for triggering events, redirects, etc.)
+- HTMX integration out of the box (`Nex.HTMX` helpers for inspecting requests and controlling swaps, history, and events)
 - Automatic CSRF handling for state-changing requests
 - Partial updates without SPA plumbing
  
  ### APIs and Realtime
  
- - JSON APIs with a simple request object
+ - Shared `Nex.Req` for page mounts, actions, and APIs. Read path and query params from `req.query` and submitted data from `req.body`.
+ - Shared response constructors and `Nex.Handler.Responder` for HTML, JSON, redirects, and streams
  - Native SSE streaming with `Nex.stream/1`
  - WebSocket support for user-defined handlers
  - Shared request-time helpers for cookies, session, and flash
@@ -99,9 +100,15 @@ mix nex.new my_app --starter saas
  - Unified `use Nex` entry point
  - Low-boilerplate layouts and page modules
  - `AGENTS.md` bootstrap plus a project-local `SKILL.md` for AI assistants
+ - `mix nex.check` validates routes, HTMX targets, and handler signatures. Use `--json` for machine-readable results.
+ - `Nex.Test` exercises requests through the real handler pipeline.
  - Built-in static file serving
  - Example gallery and product-shaped apps in the same repository
  
+ ## Configuration
+
+ Keep deployment settings in `.env`. Set application-level Nex options with `Nex.Config.configure/1`, or pass them in `{Nex.Supervisor, opts}` when your application supervises Nex.
+
  ## Monorepo Map
  
  ### Main Product Line: Nex
@@ -131,7 +138,7 @@ If you want the fastest path into Nex, use this sequence:
  defmodule MyApp.Pages.Index do
    use Nex
  
-   def mount(_params) do
+   def mount(_req) do
      %{count: Nex.Store.get(:count, 0)}
    end
  
@@ -147,13 +154,18 @@ If you want the fastest path into Nex, use this sequence:
  
    def increment(_req) do
      count = Nex.Store.update(:count, 0, &(&1 + 1))
-     ~H"<div id="counter-display">{count}</div>"
+     assigns = %{count: count}
+
+     ~H"""
+     <div id="counter-display">{@count}</div>
+     """
    end
  end
  ```
  
  ## Documentation and Packages
  
+ - [Nex v0.5 Contract](NEX_CONTRACT.md)
  - [Official Documentation](https://nex-framework.up.railway.app/docs)
  - [Hex Package: nex_core](https://hex.pm/packages/nex_core)
  - [Hex Package: nex_new](https://hex.pm/packages/nex_new)

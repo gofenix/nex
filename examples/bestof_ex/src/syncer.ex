@@ -203,21 +203,13 @@ defmodule BestofEx.Syncer do
   end
 
   defp auto_tag_project(project) do
-    case BestofEx.GitHub.get_repo_topics(project["full_name"]) do
-      {:ok, topics} ->
-        tag_names =
-          topics
-          |> Enum.map(fn topic -> Map.get(@topic_mapping, topic) end)
-          |> Enum.reject(&is_nil/1)
-          |> Enum.uniq()
+    {:ok, topics} = BestofEx.GitHub.get_repo_topics(project["full_name"])
 
-        Enum.each(tag_names, fn tag_name ->
-          ensure_tag_and_link(project["id"], tag_name)
-        end)
-
-      _ ->
-        :ok
-    end
+    topics
+    |> Enum.map(fn topic -> Map.get(@topic_mapping, topic) end)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+    |> Enum.each(fn tag_name -> ensure_tag_and_link(project["id"], tag_name) end)
   end
 
   defp ensure_tag_and_link(project_id, tag_name) do

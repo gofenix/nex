@@ -35,9 +35,11 @@ bestof_ex/
 defmodule BestofEx.Pages.About do
   use Nex
 
+  def mount(_req), do: %{title: "About Us"}
+
   def render(assigns) do
     ~H"""
-    <h1>About Us</h1>
+    <h1>{@title}</h1>
     """
   end
 end
@@ -51,15 +53,11 @@ defmodule BestofEx.Api.Users do
   use Nex
 
   def get(req) do
-    # req.query - path params + query string
-    id = req.query["id"]
-    Nex.json(%{users: []})
+    Nex.json(%{filter: req.query["name"], users: []})
   end
 
   def post(req) do
-    # req.body - request body (nil when the request has no body params)
-    name = req.body["name"]
-    Nex.json(%{created: true}, status: 201)
+    Nex.json(%{name: req.body["name"], created: true}, status: 201)
   end
 end
 ```

@@ -16,6 +16,7 @@ Nex enforces the coupling of logic and UI. Within a single `.ex` file, you can s
 
 ### Function Signature Standards (CRITICAL)
 **Value to AI**: AI often confuses parameter signatures between Page Actions and API Handlers.
+*   **Page Mount** (in `src/pages/`): Use `mount(req)` and read route parameters from `req.query`. Use `mount(_req)` when the request is unused.
 *   **Page Action** (in `src/pages/`): Receives a **`Nex.Req` struct**. Read path and query params from `req.query`; read request body params from `req.body`.
     *   *Example*: `def add_item(req)` then `id = req.query["id"]`
 *   **API Handler** (in `src/api/`): Also receives a **`Nex.Req` struct**.
@@ -24,7 +25,7 @@ Using the same request contract for Actions and API Handlers prevents the AI fro
 
 ### State Management & One-Way Flow of Truth
 AI should follow: **Receive Intent -> Mutate Store/DB -> Render latest state**.
-*   **Nex.Store**: Server-side session state that clears on page refresh.
+*   **Nex.Store**: Server-side page state that resets on a full page load.
 *   **Truth Flow**: Strictly avoid rendering UI directly based on request parameters; always use `Nex.Store.update` to update state before rendering the page.
 
 ### Real-time Streams & SSE Experience
@@ -52,10 +53,10 @@ Every new project includes:
 ## 3. Efficient Prompt Patterns
 
 ### Scenario 1: Creating a New Feature Page
-> "Create a `counter.ex` under `src/pages`. Show a number in the center with plus/minus buttons below. Buttons should call `inc` and `dec` functions in the same module via `hx-post`. Use `Nex.Store` to store the value."
+> "Create a `counter.ex` under `src/pages`. Show a number in the center with plus/minus buttons below. Post to `/counter/inc` and `/counter/dec` using `hx-post`. Define `inc(_req)` and `dec(_req)` in the same module. Use `Nex.Store` to store the value."
 
 ### Scenario 2: Adding Complex Interaction
-> "Add a delete button to each row of the current `user_list`. Use `hx-delete` to call the `remove` Action. Upon success, the backend returns `:empty`, and HTMX should automatically remove that row from the DOM."
+> "Add a delete button to each row of the current `user_list`. For a user detail page, set `hx-delete` to the full action URL, such as `/users/42/remove`. Read the ID from `req.query` and return `Nex.empty()` on success. Target the row with `hx-swap="outerHTML"` to remove it."
 
 ---
 
@@ -66,6 +67,8 @@ When AI behaves as if it's writing traditional Phoenix or React, correct it prom
 *   **Correction 1**: "Nex doesn't need a Router file; create files directly under `src/pages`."
 *   **Correction 2**: "Do not introduce extra JavaScript libraries; prefer using the built-in HTMX."
 *   **Correction 3**: "This is an API module; use `def get(req)`. For Page Actions, use `def action_name(req)` or `def action_name(_req)`."
+
+Run `mix nex.check` after changing handlers or HTMX paths. Use `mix nex.check --json` for automation and `Nex.Test` for request-level assertions.
 
 ## 5. Conclusion
 

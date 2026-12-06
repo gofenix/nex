@@ -1,7 +1,7 @@
 defmodule Todos.Pages.About do
   use Nex
 
-  def mount(_params) do
+  def mount(_req) do
     %{
       title: "About"
     }

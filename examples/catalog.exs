@@ -36,15 +36,6 @@
     verify: true
   },
   %{
-    slug: "datastar_demo",
-    title: "Datastar Demo",
-    summary: "Reactive signals, backend morphing, and SSE streaming via the Datastar protocol.",
-    kind: :pattern,
-    featured: true,
-    test: true,
-    verify: true
-  },
-  %{
     slug: "bestof_ex",
     title: "Best of Elixir",
     summary: "Production-grade app with NexBase queries, GitHub sync, and scheduled jobs.",

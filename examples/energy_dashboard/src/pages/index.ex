@@ -1,7 +1,7 @@
 defmodule EnergyDashboard.Pages.Index do
   use Nex
 
-  def mount(_params) do
+  def mount(_req) do
     # Calculate offset from the start of the current hour
     # This ensures all clients see the same synchronized time
     now = DateTime.utc_now()

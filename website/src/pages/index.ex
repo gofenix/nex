@@ -3,7 +3,7 @@ defmodule NexWebsite.Pages.Index do
   alias NexWebsite.CodeExamples
   alias NexWebsite.Components.{HomeHero, HomeFeatures, HomePhilosophy, HomeExamples, HomeComparison, HomeCta}
 
-  def mount(_params) do
+  def mount(_req) do
     %{
       title: "Nex — The Elixir Framework for the AI Era",
       example_code: CodeExamples.get("index_page.md") |> CodeExamples.format_for_display()

@@ -1,28 +1,16 @@
-# Adding Interaction (Action)
+# Adding Interaction with Page Actions
 
-Action is one of Nex's core innovations. It allows you to define functions that handle asynchronous requests (POST, PUT, DELETE) directly in the page module, without leaving the context of the current file.
+Define actions alongside the page they update. A button on `/counter` posts to `/counter/increment`. The shorter `/increment` path addresses the root page.
 
-## 1. What is an Action?
+## Counter Example
 
-In traditional Web development, handling button clicks or form submissions usually requires defining routes, controllers, and response logic. In Nex, all of this is simplified into **Action functions**.
-
-*   **Locality**: Interaction logic and UI are defined in the same file.
-*   **Declarative Interaction**: Actions default to sending asynchronous requests via declarative tools like HTMX, without writing JavaScript.
-*   **No mount**: Actions are called directly and don't require re-executing the page's `mount` or a full-page render.
-
-## 2. Single-Path Action (Page-Scoped)
-
-This is the most common Action pattern. You specify `hx-post="/function_name"` in the HTML, and Nex treats it as a page-scoped Action. On non-root pages, the client runtime expands the short path to the current page path before sending the request, and the server resolves the Action against that page module.
-
-### Example: Counter
-
-Create `src/pages/counter.ex`:
+Create `src/pages/counter.ex`.
 
 ```elixir
 defmodule MyApp.Pages.Counter do
   use Nex
 
-  def mount(_params) do
+  def mount(_req) do
     # Get current value from state, default to 0
     %{count: Nex.Store.get(:count, 0)}
   end
@@ -32,8 +20,8 @@ defmodule MyApp.Pages.Counter do
     <div class="p-8 border rounded shadow">
       <h2 class="text-xl">Current Count: <span id="count">{@count}</span></h2>
       
-      <!-- Click to send POST request to /increment -->
-      <button hx-post="/increment"
+      <!-- Click to send POST request to /counter/increment -->
+      <button hx-post="/counter/increment"
               hx-target="#count"
               class="mt-4 px-4 py-2 bg-blue-500 text-white rounded">
         Increment +1
@@ -47,51 +35,21 @@ defmodule MyApp.Pages.Counter do
     # Update server-side state
     new_count = Nex.Store.update(:count, 0, &(&1 + 1))
     
-    # Return a string or HEEx fragment to replace hx-target content
-    "#{new_count}"
+    Nex.text(Integer.to_string(new_count))
   end
 end
 ```
 
-## 3. Multi-Path Action (Path-based)
+## Read Dynamic Path Parameters
 
-If you need RESTful paths or need to pass IDs in the URL, use multi-path Actions.
+A `DELETE /messages/123/delete` request calls `delete(req)` in `src/pages/messages/[id].ex`. The action reads the ID from `req.query["id"]` and any submitted fields from `req.body`.
 
-### Example: Delete Message
+After deleting a message, return `Nex.empty()`. Use `hx-swap="outerHTML"` to remove the selected row, or `hx-swap="none"` to preserve the DOM.
 
-Path: `POST /messages/123/delete`
+Actions return a `Nex.Response` or rendered HEEx. See the [Action routing guide](/docs/core_action_guide) for the response helpers.
 
-Nex resolves this as follows:
-1.  Find `src/pages/messages/[id].ex` (or `src/pages/messages/index.ex`).
-2.  Extract parameter `id: "123"`.
-3.  Call the `delete/1` function in that module.
+## Exercise: Reset the Counter
 
-```elixir
-def delete(req) do
-  id = req.query["id"]
-
-  # Execute deletion logic
-  # ...
-  :empty  # Return :empty to indicate success without updating any DOM
-end
-```
-
-## 4. Action Return Types
-
-Actions can return various types of values, and Nex handles the HTTP response accordingly:
-
-| Return Type | Effect | Status Code |
-| :--- | :--- | :--- |
-| **String / HEEx** | Returns HTML fragment for partial update | 200 OK |
-| **`:empty`** | Returns empty content, no DOM update | 200 OK |
-| **`{:redirect, url}`** | Triggers client-side redirect via HTMX | 200 OK + HX-Redirect |
-| **`{:refresh}`** | Triggers full-page refresh | 200 OK + HX-Refresh |
-| **`Nex.stream(fn)`** | Starts SSE stream response | 200 OK + SSE |
-
-## Exercise: Advanced Counter
-
-Add a "Reset" button to the counter page:
-1.  Use `hx-post="/reset"`.
-2.  Define `reset/1` in the module.
-3.  Logic: Set `Nex.Store.put(:count, 0)`.
-4.  Return: Use `{:refresh}` to observe the full page refresh.
+1.  Use `hx-post="/counter/reset"` and target `#count`.
+2.  Define `reset(_req)` and call `Nex.Store.put(:count, 0)`.
+3.  Return `Nex.text("0")` to update the existing counter, or `Nex.refresh(to: "/counter")` to reload the page with a new page ID.

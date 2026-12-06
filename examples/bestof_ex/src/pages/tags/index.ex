@@ -4,7 +4,7 @@ defmodule BestofEx.Pages.Tags.Index do
   """
   use Nex
 
-  def mount(_params) do
+  def mount(_req) do
     %{
       title: "All Tags - Best of Elixir",
       tags: list_tags_with_counts()

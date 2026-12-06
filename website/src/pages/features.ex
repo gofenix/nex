@@ -2,7 +2,7 @@ defmodule NexWebsite.Pages.Features do
   use Nex
   alias NexWebsite.CodeExamples
 
-  def mount(_params) do
+  def mount(_req) do
     %{
       title: "Features - Nex Framework",
       htmx_action_code: CodeExamples.get("htmx_action.md") |> CodeExamples.format_for_display(),

@@ -4,7 +4,7 @@ Nex makes form handling exceptionally simple. Thanks to the declarative interact
 
 ## 1. Basic Form Submission
 
-In Nex, you just need to add the `hx-post` attribute to your `<form>` tag.
+Set `hx-post` on the form to the full action URL.
 
 ### Example: Guestbook
 
@@ -14,7 +14,7 @@ Create `src/pages/guestbook.ex`:
 defmodule MyApp.Pages.Guestbook do
   use Nex
 
-  def mount(_params) do
+  def mount(_req) do
     %{messages: Nex.Store.get(:messages, [])}
   end
 
@@ -24,7 +24,7 @@ defmodule MyApp.Pages.Guestbook do
       <h1 class="text-2xl font-bold mb-4">Guestbook</h1>
       
       <!-- Asynchronous submission to save_message Action -->
-      <form hx-post="/save_message" hx-target="#message-list" hx-swap="afterbegin" class="mb-8">
+      <form hx-post="/guestbook/save_message" hx-target="#message-list" hx-swap="afterbegin" class="mb-8">
         <div class="mb-4">
           <label class="block text-sm font-medium text-gray-700">Name</label>
           <input type="text" name="name" required class="mt-1 block w-full border rounded-md p-2">
@@ -43,8 +43,8 @@ defmodule MyApp.Pages.Guestbook do
     """
   end
 
-  # Action receives form parameters as a Map
-  def save_message(%{"name" => name, "content" => content}) do
+  def save_message(req) do
+    %{"name" => name, "content" => content} = req.body
     new_msg = %{name: name, content: content}
     
     # Save to state
@@ -52,7 +52,9 @@ defmodule MyApp.Pages.Guestbook do
     
     # Return HTML fragment to insert into list
     assigns = %{name: name, content: content}
-    ~H"<.message_item name={@name} content={@content} />"
+    ~H"""
+    <.message_item name={@name} content={@content} />
+    """
   end
 
   # Define a local component
@@ -69,8 +71,7 @@ end
 
 ## 2. Getting Parameters
 
-Action functions receive a Map where keys correspond to the `name` attribute of form controls.
-*   If a form contains multiple inputs with the same name, Nex wraps them in a list.
+Actions receive `Nex.Req`. Submitted form fields appear in `req.body` under their `name` attributes. Use names such as `tags[]` to submit a list. Route and query values are available through `req.query`.
 *   For empty inputs, the key usually still exists, but the value may be an empty string.
 
 ## 3. File Upload (Multipart)
@@ -80,15 +81,14 @@ Nex natively supports `multipart/form-data`. When you include `<input type="file
 ### Example: Avatar Upload
 
 ```elixir
-def upload_avatar(%{"avatar" => %Plug.Upload{path: path, filename: name}}) do
-  # Nex automatically wraps the uploaded file in a Plug.Upload struct
-  # path: Temporary file path
-  # filename: Original filename
-  
-  # You can move the file to persistent storage
-  File.cp!(path, "priv/static/uploads/#{name}")
-  
-  "Upload successful: #{name}"
+def upload_avatar(req) do
+  case req.body do
+    %{"avatar" => %Plug.Upload{} = upload} ->
+      Nex.text("Received avatar: #{upload.filename}")
+
+    _ ->
+      Nex.status(400, "Select a file to upload")
+  end
 end
 ```
 
@@ -97,4 +97,4 @@ end
 Try combining the knowledge from the first two chapters to write a Todo List:
 1.  Form to input Todo content.
 2.  Action `add_todo` to handle submission and return a new Todo item HTML fragment.
-3.  Each Todo item has a "Delete" button using `hx-delete` to call `delete_todo`.
+3.  For `src/pages/todos.ex`, use `hx-post="/todos/add_todo"` and `hx-delete="/todos/delete_todo"`. Send the selected Todo ID with the delete request.

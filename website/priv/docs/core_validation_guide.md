@@ -16,8 +16,8 @@ def create_user(req) do
     email: [required: true, type: :string, format: ~r/@/]
   ]
 
-  case Nex.Validator.validate(req.body, rules) do
-    {:ok, valid_params} ->
+  case Nex.Validator.validate(req.body || %{}, rules) do
+    {:ok, _valid_params} ->
       # valid_params contains casted values (e.g., "18" -> 18)
       # Proceed with creating the user
       Nex.redirect("/users")
@@ -74,7 +74,7 @@ Here's how you might use `Nex.Validator` in a Page module to handle a form submi
 defmodule MyApp.Pages.Signup do
   use Nex
 
-  def mount(_params) do
+  def mount(_req) do
     %{errors: %{}, values: %{}}
   end
 
@@ -84,14 +84,14 @@ defmodule MyApp.Pages.Signup do
       password: [required: true, type: :string, min: 8]
     ]
 
-    case Nex.Validator.validate(req.body, rules) do
-      {:ok, params} ->
+    case Nex.Validator.validate(req.body || %{}, rules) do
+      {:ok, _params} ->
         # Save user...
-        {:redirect, "/dashboard"}
+        Nex.redirect("/dashboard")
 
       {:error, errors} ->
         # Re-render the form with errors and submitted values
-        render(%{errors: errors, values: req.body})
+        render(%{errors: errors, values: req.body || %{}})
     end
   end
 

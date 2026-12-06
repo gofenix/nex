@@ -51,7 +51,7 @@ This is the core of Nex's state management.
 
 To prevent memory leaks, Nex automatically cleans up expired state:
 *   **Default Expiry**: 1 hour.
-*   The expiry time is automatically refreshed every time state under a specific `page_id` is accessed or updated.
+*   Writes renew the expiry for the current `page_id`. Reads leave the expiry unchanged.
 *   A background process on the server performs a full cleanup every 5 minutes.
 
 ## Exercise: Shopping Cart Prototype

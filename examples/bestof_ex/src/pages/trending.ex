@@ -5,8 +5,8 @@ defmodule BestofEx.Pages.Trending do
   use Nex
   alias BestofEx.Components.ProjectRow
 
-  def mount(params) do
-    period = params["period"] || "today"
+  def mount(req) do
+    period = req.query["period"] || "today"
 
     %{
       title: "Trending - Best of Elixir",

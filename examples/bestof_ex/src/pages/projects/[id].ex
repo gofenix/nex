@@ -1,19 +1,21 @@
-defmodule BestofEx.Pages.Projects.Show do
+defmodule BestofEx.Pages.Projects.Id do
   @moduledoc """
   Project detail page with full info, tags, and external links.
   """
   use Nex
   alias BestofEx.Components.{Avatar, TagBadge}
 
-  def mount(%{"id" => id}) do
-    project = get_project(id)
-    tags = get_project_tags(id)
-
-    %{
-      title: "#{project["name"] || "Project"} - Best of Elixir",
-      project: project,
-      tags: tags
-    }
+  def mount(req) do
+    with {id, ""} <- Integer.parse(req.query["id"]),
+         %{} = project <- get_project(id) do
+      %{
+        title: "#{project["name"]} - Best of Elixir",
+        project: project,
+        tags: get_project_tags(id)
+      }
+    else
+      _ -> Nex.status(404)
+    end
   end
 
   def render(assigns) do
@@ -115,9 +117,9 @@ defmodule BestofEx.Pages.Projects.Show do
   end
 
   defp get_project(id) do
-    case NexBase.from("projects") |> NexBase.eq(:id, String.to_integer(id)) |> NexBase.run() do
+    case NexBase.from("bestofex_projects") |> NexBase.eq(:id, id) |> NexBase.run() do
       {:ok, [project | _]} -> project
-      _ -> %{}
+      _ -> nil
     end
   end
 
@@ -127,7 +129,7 @@ defmodule BestofEx.Pages.Projects.Show do
       JOIN bestofex_project_tags pt ON pt.tag_id = t.id
       WHERE pt.project_id = $1
       ORDER BY t.name
-    """, [String.to_integer(id)]) do
+    """, [id]) do
       {:ok, tags} -> tags
       _ -> []
     end

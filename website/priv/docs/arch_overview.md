@@ -6,20 +6,20 @@ Nex is dedicated to providing an extremely efficient Web architecture suitable f
 
 Every request entering a Nex application passes through these core components:
 
-1.  **Bandit / Cowboy (Web Server)**: High-performance underlying Web server receives raw TCP/HTTP requests.
+1.  **Bandit (Web Server)**: High-performance underlying Web server receives raw TCP/HTTP requests.
 2.  **Nex.Router (Plug.Router)**: Parses basic paths, distinguishing between built-in endpoints (like hot reload) and business logic.
 3.  **Nex.Handler (Core Dispatcher)**:
     *   **Context Preparation**: Initializes `Nex.Req`, clears the process dictionary.
-    *   **Security Validation**: Automatically performs CSRF validation (for non-GET requests).
+    *   **Security Validation**: Automatically performs CSRF validation (for state-changing Page Actions).
     *   **Route Dispatch**: Dispatches to `Api` or `Pages` based on `RouteDiscovery` results.
     *   **State Association**: Extracts `page_id` from Headers and associates it with `Nex.Store`.
-    *   **Result Conversion**: Converts business logic results (HEEx, Map, or directives) into standard HTTP responses.
+    *   **Result Conversion**: An assigns map from `mount/1` enters the page rendering pipeline. `Nex.Handler.Responder` handles `Nex.Response` and rendered HEEx results from the supported entry points.
 
 ## 2. Compile-Time Magic: `use Nex`
 
 When you write `use Nex`, the framework performs the following behind the scenes:
 
-*   **Auto-Import**: Imports `Phoenix.Component` (HEEx engine), `Nex.CSRF` (security helpers), and core response functions.
+*   **Auto-Import**: Imports HEEx and helpers from `Nex.CSRF`, `Nex.Helpers`, and `Nex.HTMX`. It aliases `Nex.Cookie`, `Nex.Session`, and `Nex.Flash` in pages, components, layouts, and APIs.
 *   **Attribute Injection**: Automatically adds necessary metadata to the module to facilitate scanning by `RouteDiscovery`.
 *   **Development Assistance**: In development environments, injects metadata required for hot reloading.
 
@@ -29,9 +29,7 @@ Nex does not use traditional route table files; instead, it adopts a **dynamic s
 
 *   **Scanning Rules**: Upon startup, it scans all `.ex` files under `src/pages` and `src/api`.
 *   **Priority Algorithm**:
-    1.  Static paths (e.g., `new.ex`) > Dynamic paths (e.g., `[id].ex`).
-    2.  Fewer parameters yield higher priority.
-    3.  Deeper path depth yields more precise matching.
+    Static segments are preferred over dynamic segments, then catch-all and optional catch-all segments.
 *   **Hot Reload Support**: In development mode, file changes automatically trigger cache clearing, and the next request re-scans the file system, achieving second-level hot updates.
 
 ## 4. Core Design Decisions
@@ -41,8 +39,8 @@ Nex does not use traditional route table files; instead, it adopts a **dynamic s
 *   **Concurrency**: Thanks to the BEAM concurrency model, each user's state is independent.
 *   **Simplified Logic**: Developers don't need to manage session synchronization; just `get` and `put`.
 
-### Why Enforce JSON API Specifications?
-*   **Type Safety**: Ensures all interfaces return consistent JSON structures.
+### Why Share the Response Pipeline?
+*   **Consistency**: Page Actions and APIs share HTTP status, headers, redirects, and streaming behavior.
 *   **DX (Developer Experience)**: Provides precise fix guidance upon errors, instead of having developers dig through source code.
 
 ### Why Bet on Declarative Interaction?

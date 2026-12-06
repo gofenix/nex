@@ -1,79 +1,61 @@
 # Building JSON APIs
 
-Nex is not only great at generating HTML but also an ideal choice for building high-performance JSON APIs. The Nex API specification enforces a set of standards to ensure API response consistency, robustness, and a great developer experience.
+Define API handlers in `src/api/`. Each file is routed under `/api`, such as `src/api/todos/index.ex` at `/api/todos` and `src/api/todos/[id].ex` at `/api/todos/42`.
 
-## 1. API Routing and Structure
+## Request Fields
 
-API files are stored in the `src/api/` directory. URL paths are automatically prefixed with `/api`.
+Each HTTP handler receives `Nex.Req`, the same struct used by page mounts and actions.
 
-*   `src/api/users.ex` -> `/api/users`
-*   `src/api/products/[id].ex` -> `/api/products/123`
+| Field | Contents |
+| :--- | :--- |
+| `req.query` | Query string and path parameters. Path parameters take precedence. |
+| `req.body` | Parsed request body, which may be a map, a `Plug.Upload`, or `nil`. |
+| `req.headers` | Map of lowercase header names to string values. |
+| `req.cookies` | Read-only map of incoming cookies. Use `Nex.Cookie` to set cookies. |
+| `req.method` | Uppercase HTTP method string. |
+| `req.path` | Request path. |
+| `req.private` | The underlying connection's private data. |
 
-## 2. API Enforced Specifications
+## Handler Examples
 
-In Nex, to unify response formats, we have established the following enforced rules:
-
-1.  **Must Return `Nex.Response` Struct**: Action functions can no longer return raw Maps or Lists.
-2.  **Use Helper Functions**: You must use helper functions like `Nex.json/2`, `Nex.text/2`, `Nex.redirect/2` to build responses.
-3.  **Function Signature**: API handler functions receive a `Nex.Req` struct with a request shape modeled after Next.js Pages Router API Routes.
-
-### Correct Example
+In `src/api/todos/[id].ex`:
 
 ```elixir
-defmodule MyApp.Api.Todos do
+defmodule MyApp.Api.Todos.Id do
   use Nex
 
-  # GET /api/todos/[id]
   def get(req) do
-    id = req.query["id"] # Obtained from path parameter [id]
-    Nex.json(%{id: id, name: "Sample Todo"})
+    Nex.json(%{id: req.query["id"], name: "Sample Todo"})
+    |> Nex.header("cache-control", "no-store")
   end
+end
+```
 
-  # POST /api/todos
+In `src/api/todos/index.ex`:
+
+```elixir
+defmodule MyApp.Api.Todos.Index do
+  use Nex
+
   def post(req) do
-    # Use req.body to get submitted data
-    case NexBase.from("todos") |> NexBase.insert(req.body) |> NexBase.run() do
-      {:ok, [todo]} ->
-        Nex.json(todo, status: 201)
-      {:error, reason} ->
-        Nex.json(%{error: reason}, status: 422)
+    case req.body do
+      %{"title" => title} when is_binary(title) and title != "" ->
+        case NexBase.from("todos") |> NexBase.insert(%{title: title}) |> NexBase.run() do
+          {:ok, [todo]} -> Nex.json(todo, status: 201)
+          {:error, _reason} -> Nex.json(%{error: "Could not save todo"}, status: 422)
+        end
+
+      _ ->
+        Nex.json(%{error: "Title is required"}, status: 400)
     end
   end
 end
 ```
 
-## 3. Nex.Req Struct Analysis
+## Responses
 
-The `req` parameter provides unified access to request data, following the same high-level request shape as Next.js Pages Router API Routes:
+API handlers and Page Actions return `Nex.Response` or rendered HEEx. Both go through `Nex.Handler.Responder`. Use `Nex.json/2` for JSON, `Nex.text/2` for plain text, `Nex.html/2` or HEEx for HTML, and `Nex.empty(status: 204)` for a no-content API response. Use `Nex.status/2` and `Nex.header/3` to adjust the HTTP response. `Nex.redirect/2` and `Nex.refresh/1` are HTMX-aware in APIs as well as pages.
 
-*   **`req.query`**: Contains both URL path parameters (e.g., `[id]`) and query string parameters. Path parameters take precedence on key conflicts.
-*   **`req.body`**: Body content of POST/PUT requests (usually a parsed Map). Completely independent of `query`.
-*   **`req.headers`**: Request header information (Map format).
-*   **`req.cookies`**: Cookie information.
-*   **`req.method`**: Uppercase HTTP method string (e.g., `"GET"`, `"POST"`).
+Use `Nex.Test` to exercise handlers through the request pipeline. For example, `get("/api/todos/42") |> assert_status(200) |> assert_json()` returns the decoded body for further assertions.
 
-## 4. Smart Error Handling Mechanism
-
-When your API code throws an exception or returns an incorrect format, Nex's `Handler` intervenes and provides valuable feedback:
-
-*   **Development Mode (`:dev`)**: Returns a JSON containing detailed error descriptions, stack traces, and an "expected response format" tip.
-*   **Production Mode (`:prod`)**: Returns generic error information to ensure security.
-
-### Example Error Response
-```json
-{
-  "error": "Internal Server Error: API signature mismatch",
-  "expected": "Nex.Response struct (e.g., Nex.json(%{data: ...}))",
-  "details": "..."
-}
-```
-
-## 5. Response Helper Function Reference
-
-| Function | Description |
-| :--- | :--- |
-| `Nex.json(data, opts)` | Returns a JSON response. `opts` can include `:status`. |
-| `Nex.text(string, opts)` | Returns a plain text response. |
-| `Nex.html(content, opts)` | Returns an HTML response (Content-Type: text/html). |
-| `Nex.redirect(to, opts)` | Sends a standard 302 redirect. |
-| `Nex.status(code)` | Returns only the specified HTTP status code. |
+See the [Nex v0.5 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for the full response and HTMX rules.

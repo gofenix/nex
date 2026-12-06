@@ -7,7 +7,7 @@ Handling file uploads in Nex is designed to be straightforward and secure. The `
 To upload files, ensure your form has `enctype="multipart/form-data"`:
 
 ```html
-<form method="post" action="/upload" enctype="multipart/form-data">
+<form method="post" action="/profile/upload_avatar" enctype="multipart/form-data">
   <input type="file" name="avatar" accept="image/png, image/jpeg" />
   <button type="submit">Upload</button>
 </form>
@@ -25,7 +25,7 @@ defmodule MyApp.Pages.Profile do
 
   def upload_avatar(req) do
     # req.body["avatar"] is a %Plug.Upload{} struct
-    upload = req.body["avatar"]
+    upload = (req.body || %{})["avatar"]
 
     if upload do
       # 1. Validate the upload
@@ -42,25 +42,25 @@ defmodule MyApp.Pages.Profile do
           File.mkdir_p!(dest_dir)
           
           # Generates a unique name to prevent collisions
-          unique_filename = "\#{System.unique_integer([:positive])}_\#{upload.filename}"
+          unique_filename = "#{System.unique_integer([:positive])}_#{upload.filename}"
           
           case Nex.Upload.save(upload, dest_dir, unique_filename) do
-            {:ok, path} ->
+            {:ok, _path} ->
               Nex.Flash.put(:success, "File uploaded successfully!")
-              {:redirect, "/profile"}
+              Nex.redirect("/profile")
               
             {:error, reason} ->
-              Nex.Flash.put(:error, "Failed to save file: \#{inspect(reason)}")
-              {:redirect, "/profile"}
+              Nex.Flash.put(:error, "Failed to save file: #{inspect(reason)}")
+              Nex.redirect("/profile")
           end
 
         {:error, reason} ->
-          Nex.Flash.put(:error, "Invalid file: \#{reason}")
-          {:redirect, "/profile"}
+          Nex.Flash.put(:error, "Invalid file: #{reason}")
+          Nex.redirect("/profile")
       end
     else
       Nex.Flash.put(:error, "No file selected.")
-      {:redirect, "/profile"}
+      Nex.redirect("/profile")
     end
   end
 end

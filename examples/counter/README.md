@@ -25,7 +25,7 @@ Open http://localhost:4000
 This example demonstrates:
 
 1. **State Management** - Uses `Nex.Store` to persist counter value across requests
-2. **HTMX Integration** - Buttons use `hx-post` to send requests without page reload
+2. **HTMX Integration** - Buttons post directly to `/increment`, `/decrement`, and `/reset` using `hx-post`
 3. **Partial Updates** - Only the counter display updates, not the entire page
 4. **Server-side Rendering** - All logic runs on the server, no JavaScript needed
 

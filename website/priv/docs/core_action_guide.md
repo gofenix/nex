@@ -1,57 +1,42 @@
-# Action Routing Mechanism ⭐ Nex's Core Innovation
+# Page Action Routing
 
-Nex provides a set of extremely smart and minimalist Action routing solutions, aiming to completely eliminate the tedious routing configuration in traditional Web development.
+Define a Page Action as a public function of arity one in the page module. The part of the URL before the final segment selects the page. The final segment names the Action.
 
-## 1. Core Concept: Locality of Behavior (LoB)
+| Request | Page file | Action |
+| :--- | :--- | :--- |
+| POST /increment | src/pages/index.ex | increment/1 |
+| POST /todos/create | src/pages/todos/index.ex | create/1 |
+| PATCH /users/42/save | src/pages/users/[id].ex | save/1 |
 
-In Nex, functions that handle interactions (Actions) are tightly coupled with their corresponding UI (HEEx) within the same Elixir module. This design not only improves code maintainability but also makes AI-assisted programming much more efficient.
+Use the full action path in every HTMX attribute and HTML form. For example, write `hx-post="/todos/create"` on the todos page. The server resolves HTMX, HTML forms, and test requests from the method and URL path.
 
-## 2. Single-Path Action (Page-Scoped Short Path)
+## Read the request
 
-This is Nex's default behavior and its most ergonomic feature.
+Actions receive the same `Nex.Req` struct as page mounts and API handlers. Read path and query parameters from `req.query`. Read submitted fields from `req.body`, which can be `nil` when no body was sent.
 
-### How It Works
-When you send a POST/PUT/DELETE request to a specific Action path (e.g., `hx-post="/increment"`):
-1.  **Keep the Template Short**: You can write `hx-post="/increment"` directly inside the current page template.
-2.  **Use Page Context**: Nex treats short action paths as page-scoped and resolves them against the current page module.
-3.  **Execute Function**: Nex executes the function with the same name as the path, `increment/1`, inside that page module.
+```elixir
+def save(req) do
+  id = req.query["id"]
+  name = req.body["name"]
+  # Save the new name for this user.
+  Nex.json(%{id: id, name: name})
+end
+```
 
-### Advantages
-*   **Extreme Simplification**: You don't need to write out the full page path in `hx-post`.
-*   **Locality of Behavior**: The action stays attached to the page where the UI lives.
-*   **Deterministic Resolution**: A short path resolves to the current page, not to some other page with the same action name.
+Path parameters take precedence over query string parameters with the same name. Nex validates CSRF tokens on page writes and includes the current page ID in HTMX requests so Actions can read and update that page's `Nex.Store` state.
 
-## 3. Multi-Path Action (Path-based)
+## Return a response
 
-When you need to operate on specific resources (e.g., delete, edit) or build a REST-style API, you can use multi-path Actions.
+Actions and API handlers return a `Nex.Response` or rendered HEEx. Both go through `Nex.Handler.Responder`.
 
-### Example
-Path: `POST /users/123/delete`
-
-### Resolution Rules
-1.  **Path Prefix Resolution**: Nex resolves `/users/123` to the `MyApp.Pages.Users.Id` module (assuming the corresponding file is `src/pages/users/[id].ex`).
-2.  **Extract Parameters**: Automatically extracts `id: "123"`.
-3.  **Execute Action**: Resolves the last segment of the path, `delete`, and calls `delete(req)` in that module. Read the extracted path param from `req.query["id"]`.
-
-## 4. Atomic Safety (Atom Safety)
-
-Traditional routing systems are often vulnerable to "atom overflow" attacks (maliciously crafted requests leading to exhaustion of the Erlang atom table). Nex's routing mechanism naturally defends against such attacks:
-
-*   **Compile-time Binding**: Routing resolution only attempts to find modules and functions that **already exist in compiled form**.
-*   **Deny Dynamic Generation**: Nex does not dynamically create atoms based on unknown strings at runtime.
-
-## 5. Automatic CSRF and State Tracking
-
-All Action requests routed through Nex automatically enjoy the following protections:
-*   **CSRF Validation**: Scripts automatically inject `X-CSRF-Token`, and the server enforces validation.
-*   **Automatic Page ID Carrying**: Scripts automatically inject `X-Nex-Page-Id`, ensuring `Nex.Store` state isolation takes effect.
-
-## 6. Common Return Patterns
-
-| Return Value | Description |
+| Return value | Effect |
 | :--- | :--- |
-| `~H"""..."""` | Returns an HTML fragment for partial update. |
-| `:empty` | Logic execution success, but returns no content (usually used with `hx-swap="none"`). |
-| `{:redirect, "/path"}` | Triggers client-side redirect (HX-Redirect). |
-| `{:refresh}` | Forces the browser to refresh the current page (HX-Refresh). |
-| `Nex.stream(fn -> ... end}` | Starts an SSE real-time stream. |
+| Rendered HEEx or Nex.html(content) | Send HTML for an HTMX swap. |
+| `Nex.empty()` | Send HTTP 200 with an empty HTML body. Use an outer swap to remove a target or hx-swap="none" to preserve the DOM. |
+| `Nex.redirect(to, opts)` | Send HX-Redirect and HTTP 200 to HTMX, or an HTTP redirect with Location to other clients. |
+| `Nex.refresh(opts)` | Send HX-Refresh and HTTP 200 to HTMX, or HTTP 302 to opts[:to] or the request path to other clients. |
+| `Nex.status(code, body)` | Set a status and optional body. Pipe an existing response into Nex.status(code) to change its status. |
+| `Nex.header(response, key, value)` | Set a response header. |
+| `Nex.stream(callback)` | Send a Server-Sent Events stream. |
+
+See the [Nex v0.5 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for the complete request and response rules.

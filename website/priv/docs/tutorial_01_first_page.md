@@ -6,7 +6,7 @@ In Nex, creating a page is very intuitive. You just need to create an Elixir mod
 
 A typical Nex page consists of two parts:
 
-1.  **`mount/1`**: Handles business logic, initializes data, and returns a Map as `assigns`.
+1.  **`mount/1`**: Receives `Nex.Req` and initializes the page.
 2.  **`render/1`**: Defines the UI using HEEx templates.
 
 ### Example: Hello World
@@ -18,7 +18,7 @@ defmodule MyApp.Pages.Hello do
   use Nex
 
   # 1. Initialize data
-  def mount(_params) do
+  def mount(_req) do
     %{
       name: "World",
       time: Time.utc_now()
@@ -39,9 +39,9 @@ end
 
 ## 2. Core Function Analysis
 
-### `mount(params)`
-*   **Input**: A Map containing URL path parameters and query parameters.
-*   **Output**: Must return a Map. All keys in this Map will be automatically available as variables in the `render` template (e.g., `{@name}`).
+### `mount(req)`
+*   **Input**: A `Nex.Req` struct. Read URL path and query parameters from `req.query`. Use `mount(_req)` when the request is unused.
+*   **Output**: A plain map supplies assigns to the `render/1` template (e.g., `{@name}`). Return a `Nex.Response` to respond directly. For example, `Nex.status(404)` renders the standard error page.
 
 ### `render(assigns)`
 *   **Input**: The `assigns` returned by `mount`.
@@ -49,7 +49,7 @@ end
 
 ## 3. Layout Constraints
 
-Nex automatically wraps your page content in `src/pages/_document.ex`, and optionally in `src/pages/_app.ex` when you define one.
+Nex first wraps page content in `src/pages/_app.ex` when present, then in the HTML shell from `src/pages/_document.ex`.
 
 **Important Rule**:
 The Layout template must contain `<head>` and `<body>` tags. Nex automatically injects:

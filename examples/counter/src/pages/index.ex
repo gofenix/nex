@@ -1,7 +1,7 @@
 defmodule Counter.Pages.Index do
   use Nex
 
-  def mount(_params) do
+  def mount(_req) do
     %{
       title: "Counter App",
       count: Nex.Store.get(:count, 0)

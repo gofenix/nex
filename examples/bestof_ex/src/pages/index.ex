@@ -8,8 +8,8 @@ defmodule BestofEx.Pages.Index do
 
   @elixir_projects ["Phoenix", "Ecto", "LiveView", "Nx", "Nerves", "Oban"]
 
-  def mount(params) do
-    period = params["period"] || "today"
+  def mount(req) do
+    period = req.query["period"] || "today"
 
     %{
       title: "Best of Elixir",

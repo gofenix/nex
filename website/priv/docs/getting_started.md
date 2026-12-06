@@ -55,7 +55,7 @@ Choose `saas` when you want auth, SQLite via NexBase, a protected dashboard, and
     defmodule MyApp.Pages.Index do
       use Nex
 
-      def mount(_params) do
+      def mount(_req) do
         %{message: "Hello, Nex!"}
       end
 
@@ -75,7 +75,7 @@ Choose `saas` when you want auth, SQLite via NexBase, a protected dashboard, and
       end
 
       def say_hi(_req) do
-        "Hello! This is an HTML fragment returned via declarative interaction."
+        Nex.html("<span>Hello from your Nex action!</span>")
       end
     end
     ```
@@ -101,3 +101,28 @@ Nex's directory structure follows "convention over configuration," aiming to eli
     *   `application.ex`: OTP application entry point.
 *   `.env`: Environment configuration file (automatically loaded).
 *   `mix.exs`: Project dependency management.
+
+## Verify Your App
+
+Run `mix nex.check` to validate discovered routes, static HTMX targets, and handler signatures. Use `mix nex.check --json` for machine-readable output. A check with errors exits unsuccessfully.
+
+Use `Nex.Test` in ExUnit to send requests through the real Nex handler. For the Hello World page above, add this test:
+
+```elixir
+defmodule MyApp.HelloTest do
+  use ExUnit.Case
+  use Nex.Test
+
+  test "the root action returns a greeting" do
+    page = get("/") |> assert_status(200)
+
+    hx_post("/say_hi", %{}, from: page)
+    |> assert_status(200)
+    |> assert_html("Hello from your Nex action!")
+  end
+end
+```
+
+HTMX request helpers set `HX-Request`. Use `from: conn` to carry cookies and the page ID, and `csrf: false` to exercise CSRF rejection. Use `assert_redirect/2` or `assert_hx_header/3` for redirect and HTMX response assertions.
+
+See the [Nex v0.5 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for the full framework rules.

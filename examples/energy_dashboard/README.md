@@ -26,7 +26,7 @@ This example demonstrates how to synchronize all clients to show the same data b
 In `src/pages/index.ex`, we calculate an offset from the start of the current hour:
 
 ```elixir
-def mount(_params) do
+def mount(_req) do
   now = DateTime.utc_now()
   hour_start = %{now | minute: 0, second: 0, microsecond: {0, 0}}
   offset_seconds = DateTime.diff(now, hour_start)
@@ -40,33 +40,30 @@ end
 In `src/api/energy_stream.ex`, the stream uses the current absolute time to calculate prices:
 
 ```elixir
-def stream(conn, params) do
-  SSE.stream(conn, fn send_event ->
-    now = DateTime.utc_now()
-    hour_start = %{now | minute: 0, second: 0, microsecond: {0, 0}}
-    current_offset = DateTime.diff(now, hour_start)
-    
-    # Price is calculated based on absolute time, not connection time
-    price = calculate_price(current_offset)
-    send_event.("price", format_price(price))
-    
-    :timer.sleep(1000)
-    :continue
-  end)
+def get(_req) do
+  Nex.stream(fn send -> stream_loop(send) end)
+end
+
+defp stream_loop(send) do
+  now = DateTime.utc_now()
+  hour_start = %{now | minute: 0, second: 0, microsecond: {0, 0}}
+  current_offset = DateTime.diff(now, hour_start)
+  price = calculate_price(current_offset)
+
+  send.(%{event: "price", data: format_price(price)})
+
+  Process.sleep(1000)
+  stream_loop(send)
 end
 ```
 
 ### 3. Client-Side Connection
 
-The client passes the offset when connecting:
+The client connects to the stream and displays updates from the `price` event:
 
-```html
-<div 
-  hx-ext="sse" 
-  sse-connect="/api/energy_stream?offset=#{@offset}"
-  sse-swap="price"
->
-  Loading...
+```heex
+<div hx-ext="sse" sse-connect={"/api/energy_stream?offset=#{@offset}"}>
+  <div sse-swap="price">Loading...</div>
 </div>
 ```
 
@@ -131,7 +128,7 @@ See the [SSE Performance Guide](../../website/priv/docs/sse_performance.md) for 
 
 In `energy_stream.ex`:
 ```elixir
-:timer.sleep(1000)  # Change to 500 for 2x speed, 2000 for 0.5x speed
+Process.sleep(1000)  # Change to 500 for 2x speed, 2000 for 0.5x speed
 ```
 
 ### Adjust Price Range

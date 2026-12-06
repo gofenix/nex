@@ -15,8 +15,12 @@ Call `Nex.stream/1` within a Page Action or an API handler to start a stream.
 
 ### Example: AI Chat Stream (Mock)
 
+Define the GET handler for `/api/chat_stream` in `src/api/chat_stream.ex`.
+
 ```elixir
-def chat(%{"message" => msg}) do
+def get(req) do
+  msg = Map.get(req.query, "message", "Hello")
+
   Nex.stream(fn send ->
     # Push a "thinking" indicator
     send.("AI is thinking...")
@@ -28,6 +32,8 @@ def chat(%{"message" => msg}) do
       send.(char)
       Process.sleep(50)
     end)
+
+    send.(%{event: "done", data: ""})
   end)
 end
 ```
@@ -46,7 +52,7 @@ var es = new EventSource('/api/chat_stream');
 var done = false;
 
 es.onmessage = function(e) {
-  document.getElementById('output').innerHTML += e.data;
+  document.getElementById('output').textContent += e.data;
 };
 
 es.addEventListener('done', function(e) {

@@ -14,10 +14,10 @@
 **A**:
 1.  Check the browser console for CSRF validation failure (403) errors. Nex auto-injects CSRF tokens — make sure you haven't removed the `<head>` or `<body>` tags from your layout.
 2.  Ensure your layout includes the HTMX CDN script (e.g., `<script src="https://unpkg.com/htmx.org@2"></script>`).
-3.  Ensure your defined Action function name matches the path name exactly (e.g., `hx-post="/add"` corresponds to `def add(_req)`).
+3.  Verify that the URL includes the page path and the Action name. On `/todos`, `hx-post="/todos/add"` corresponds to `def add(req)` or `def add(_req)` in the todos page module.
 
 ### Q: The response returned, but the page didn't update?
-**A**: Check if `hx-target` points to the correct ID. If the Action returns `:empty`, no DOM changes will occur on the page.
+**A**: Check whether `hx-target` matches an existing element. An HTMX response with `Nex.empty()` clears the target content on an inner swap, removes the element on an outer swap, and preserves it with `hx-swap="none"`.
 
 ## 3. State Management (Nex.Store)
 

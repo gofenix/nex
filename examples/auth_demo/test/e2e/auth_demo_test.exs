@@ -13,17 +13,43 @@ defmodule AuthDemo.E2ETest do
     assert_has_test_id(login_page.body, "auth-login-page")
     assert_test_id_contains(login_page.body, "auth-login-flash-error", "Please log in")
 
-    login_headers =
-      HTTP.nex_headers(login_page.body, htmx: true, target: "body", referer: "/login")
+    assert login_page.body =~ ~s(action="/login/authenticate")
+    assert login_page.body =~ ~s(hx-post="/login/authenticate")
+
+    csrf_token =
+      first_attr(
+        login_page.body,
+        ~s([data-testid="auth-login-form"] input[name="_csrf_token"]),
+        "value"
+      )
+
+    {rejected, jar} =
+      HTTP.post(client, "/login/authenticate",
+        form: %{
+          "_csrf_token" => csrf_token,
+          "email" => "admin@example.com",
+          "password" => "incorrect"
+        },
+        jar: jar
+      )
+
+    assert_status(rejected, 302)
+    assert_redirect(rejected, "/login")
+
+    {login_page, jar} = HTTP.get(client, "/login", jar: jar)
+    assert_test_id_contains(login_page.body, "auth-login-flash-error", "Invalid email or password")
+
+    login_headers = HTTP.nex_headers(login_page.body, htmx: true)
 
     {login_redirect, jar} =
-      HTTP.post(client, "/login",
+      HTTP.post(client, "/login/authenticate",
         form: %{"email" => "admin@example.com", "password" => "password"},
         headers: login_headers,
         jar: jar
       )
 
-    assert_redirect(login_redirect, "/dashboard")
+    assert_status(login_redirect, 200)
+    assert HTTP.header(login_redirect, "hx-redirect") == "/dashboard"
 
     {dashboard, jar} = HTTP.get(client, "/dashboard", jar: jar)
     assert_has_test_id(dashboard.body, "auth-dashboard-page")

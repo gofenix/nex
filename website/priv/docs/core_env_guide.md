@@ -5,8 +5,8 @@ Nex provides a simple yet powerful environment configuration system that not onl
 ## 1. Core Features
 
 *   **Auto-loading**: Automatically searches for and loads the `.env` file in the root directory upon project startup.
-*   **Multi-environment Support**: Supports multiple suffixes like `.env`, `.env.local`, `.env.dev` (loading order: `.env` first, subsequent files override previous ones).
-*   **Smart Root Directory Detection**: Uses the `Nex.Env.root_path/0` algorithm to automatically handle path differences between development environments (like the `_build` directory) and source code directories.
+*   **Multi-environment Support**: Nex loads `.env` first, then `.env.<environment>`, such as `.env.dev`. The later file takes precedence.
+*   **Smart Root Directory Detection**: Uses the `Nex.Env.detect_project_root/1` algorithm to automatically handle path differences between development environments (like the `_build` directory) and source code directories.
 
 ## 2. Usage
 
@@ -31,14 +31,35 @@ retry_count = Nex.Env.get_integer(:max_retry, 3)
 
 ## 3. Smart Root Directory Detection
 
-Because Elixir compiled files are usually located in the `_build` directory, using `File.cwd!` directly sometimes fails to find the project root correctly. Nex uses a recursive detection algorithm:
+Under Mix, Nex derives the project root from the application build path. Outside Mix, it uses the executable directory when available and falls back to the working directory. You can also specify the root and environment explicitly with `Nex.Env.init(project_root: path, env: "prod")`.
 
-1.  Starts searching upwards from the current working directory.
-2.  Looks for folders containing `mix.exs` or `.env`.
-3.  Ensures that the developer can correctly load configuration files when starting the project (or running tests) from any location.
+## 4. Application Options
 
-## 4. Best Practices
+Keep deployment settings such as `PORT`, `DATABASE_URL`, and `SECRET_KEY_BASE` in the runtime environment or `.env`. Set framework options in your application startup code. If `mix nex.dev` or `mix nex.start` manages the Nex supervisor, configure the application options in `Application.start/2`:
+
+```elixir
+Nex.Config.configure(
+  plugs: [Nex.RateLimit.Plug],
+  rate_limit: [max: 100, window: 60]
+)
+```
+
+When your application supervises Nex directly, pass the same options to its child spec:
+
+```elixir
+nex_opts = [
+  app_module: MyApp,
+  error_page_module: MyApp.ErrorPages
+]
+
+children = [{Nex.Supervisor, nex_opts}]
+Supervisor.start_link(children, strategy: :one_for_one)
+```
+
+Pass `src_path` and `priv_dir` here when using non-default directories. See the [Nex v0.5 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for configuration boundaries.
+
+## 5. Best Practices
 
 *   **Don't commit `.env` to Git**: You should ignore `.env` in your `.gitignore` and provide a `.env.example` template.
 *   **Type Conversion**: Environment variables are always stored as strings. After reading, please convert them as needed using functions like `String.to_integer/1`.
-*   **Production Environment**: On Docker or cloud platforms, it's recommended to set operating system-level environment variables directly; Nex will prioritize reading these.
+*   **Production Environment**: Set deployment variables directly in Docker or on your cloud platform. Leave local dotenv files out of the deployment image so their values cannot replace the injected settings.

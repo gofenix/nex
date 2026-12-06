@@ -1,11 +1,11 @@
 defmodule NexWebsite.Pages.Docs.Path do
   use Nex
 
-  def mount(params) do
-    path_segments = params["path"] || []
+  def mount(req) do
+    path_segments = Map.get(req.query, "path", [])
     slug = Enum.join(path_segments, "/")
 
-    # Handle root /docs -> redirect to introduction
+    # Show the introduction at /docs.
     slug = if slug == "", do: "intro", else: slug
 
     case load_doc(slug) do
@@ -18,12 +18,7 @@ defmodule NexWebsite.Pages.Docs.Path do
         }
 
       {:error, _} ->
-        %{
-          title: "Document Not Found",
-          doc_content: "<h1>Document not found</h1><p>The requested documentation could not be found.</p>",
-          current_slug: slug,
-          sidebar: get_sidebar()
-        }
+        Nex.status(404)
     end
   end
 
@@ -133,13 +128,10 @@ defmodule NexWebsite.Pages.Docs.Path do
     filename = slug <> ".md"
     path = Path.join([:code.priv_dir(:nex_website), "docs", filename])
 
-    if File.exists?(path) do
-      markdown = File.read!(path)
+    with {:ok, markdown} <- File.read(path) do
       html = Earmark.as_html!(markdown, code_class_prefix: "language-")
       title = extract_title(markdown) || slug
       {:ok, html, title}
-    else
-      {:error, :not_found}
     end
   end
 
@@ -190,7 +182,6 @@ defmodule NexWebsite.Pages.Docs.Path do
         title: "Interactivity",
         items: [
           %{title: "Alpine.js Integration", slug: "ext_alpine_guide"},
-          %{title: "Datastar Integration", slug: "ext_datastar_guide"},
           %{title: "SSE Real-Time Push", slug: "ext_sse_guide"},
           %{title: "WebSockets & Rate Limiting", slug: "ext_websocket_rate_limit_guide"}
         ]

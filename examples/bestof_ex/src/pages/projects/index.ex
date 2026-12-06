@@ -5,10 +5,10 @@ defmodule BestofEx.Pages.Projects.Index do
   use Nex
   alias BestofEx.Components.ProjectRow
 
-  def mount(params) do
-    sort = params["sort"] || "stars"
-    tag = params["tag"]
-    q = params["q"]
+  def mount(req) do
+    sort = req.query["sort"] || "stars"
+    tag = req.query["tag"]
+    q = req.query["q"]
 
     %{
       title: "All Projects - Best of Elixir",
@@ -77,32 +77,34 @@ defmodule BestofEx.Pages.Projects.Index do
   defp list_projects(opts) do
     sort = opts[:sort] || "stars"
     tag = opts[:tag]
-    q = opts[:q]
+    search_pattern = "%#{opts[:q]}%"
 
     order_clause = case sort do
       "name" -> "ORDER BY p.name ASC"
       _ -> "ORDER BY p.stars DESC"
     end
 
-    tag_join = if tag do
-      "JOIN bestofex_project_tags pt ON pt.project_id = p.id JOIN bestofex_tags t ON t.id = pt.tag_id AND t.slug = '#{tag}'"
-    else
-      ""
-    end
-
-    search_clause = if q && q != "" do
-      "AND (p.name LIKE '%#{q}%' OR p.description LIKE '%#{q}%')"
-    else
-      ""
-    end
+    {tag_filter, params} =
+      if tag do
+        {"""
+         AND EXISTS (
+           SELECT 1
+           FROM bestofex_project_tags pt
+           JOIN bestofex_tags t ON t.id = pt.tag_id
+           WHERE pt.project_id = p.id AND t.slug = $3
+         )
+         """, [search_pattern, search_pattern, tag]}
+      else
+        {"", [search_pattern, search_pattern]}
+      end
 
     {:ok, rows} = NexBase.sql("""
       SELECT p.id, p.name, p.description, p.repo_url, p.homepage_url, p.stars, p.avatar_url
       FROM bestofex_projects p
-      #{tag_join}
-      WHERE 1=1 #{search_clause}
+      WHERE (p.name LIKE $1 OR p.description LIKE $2)
+      #{tag_filter}
       #{order_clause}
-    """)
+    """, params)
 
     attach_tags_batch(rows)
   end
@@ -133,7 +135,7 @@ defmodule BestofEx.Pages.Projects.Index do
   end
 
   defp list_all_tags do
-    case NexBase.from("tags") |> NexBase.order(:name, :asc) |> NexBase.run() do
+    case NexBase.from("bestofex_tags") |> NexBase.order(:name, :asc) |> NexBase.run() do
       {:ok, tags} -> tags
       _ -> []
     end

@@ -2,7 +2,7 @@ defmodule Todos.Pages.Index do
   use Nex
   import Todos.Components.Todos.Item
 
-  def mount(_params) do
+  def mount(_req) do
     %{
       title: "Todo App",
       todos: Nex.Store.get(:todos, [])
@@ -83,6 +83,6 @@ defmodule Todos.Pages.Index do
       Enum.reject(todos, &(&1.id == id))
     end)
 
-    :empty
+    Nex.empty()
   end
 end

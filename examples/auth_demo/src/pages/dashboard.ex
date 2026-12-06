@@ -1,7 +1,7 @@
 defmodule AuthDemo.Pages.Dashboard do
   use Nex
 
-  def mount(_params) do
+  def mount(_req) do
     user = Session.get(:user)
     flash = Flash.pop_all()
     visit_count = Session.update(:visit_count, 0, &(&1 + 1))

@@ -23,8 +23,7 @@ Include it in the `<head>` tag of your `src/pages/_document.ex` (using `defer` i
 ### A. Global State and Persistence
 You can define global state on the `<body>` tag and use `localStorage` for persistence (e.g., theme switching).
 
-```elixir
-# src/pages/_document.ex
+```heex
 <body
   x-data="{ theme: localStorage.getItem('theme') || 'light' }"
   x-init="$watch('theme', val => localStorage.setItem('theme', val))"
@@ -65,27 +64,27 @@ Use Alpine to handle UI toggles that don't require server involvement, ensuring 
 ### C. Global Notifications (Toasts)
 Leverage Alpine's event system for cross-component notifications.
 
-```elixir
-# Toast container in Layout
+```html
+<!-- Toast container in the layout -->
 <div x-data="{ show: false, message: '' }"
      x-on:show-toast.window="show = true; message = $event.detail; setTimeout(() => show = false, 3000)"
      x-show="show">
   <span x-text="message"></span>
 </div>
 
-# Triggering a notification
+<!-- Trigger a notification -->
 <button @click="$dispatch('show-toast', 'Action successful!')">Click Me</button>
 ```
 
 ## 4. Working with Nex Actions
 
 ### Resetting State After Request
-You can listen to HTMX lifecycle events to reset Alpine state.
+On a comments page at `/comments`, submit to the `add_comment(req)` action with the full path. Use HTMX lifecycle events to reset Alpine state.
 
 ```elixir
 ~H"""
 <div x-data="{ comment: '' }">
-  <form hx-post="/add_comment" @htmx:after-request="comment = ''">
+  <form hx-post="/comments/add_comment" hx-swap="none" x-on:htmx:after-request="if ($event.detail.successful) comment = ''">
     <textarea x-model="comment" name="text"></textarea>
     <button type="submit">Send</button>
   </form>
@@ -96,13 +95,11 @@ You can listen to HTMX lifecycle events to reset Alpine state.
 ### Partial Refresh & State Persistence
 When a Nex Action returns an HTML fragment and updates the DOM, if the parent element has `x-data`, Alpine automatically re-initializes newly inserted elements.
 
-## 6. Complete Example Project
+## 5. Put It Together
 
-To dive deeper into integrating Alpine.js with Nex, refer to the official gallery example:
+Add these patterns to a Nex starter by following the [Quick Start](/docs/getting_started).
 
-**[GitHub: Alpine Demo](https://github.com/gofenix/nex/tree/main/examples/alpine_demo)**
-
-### Features included in this example:
+Try the following combinations.
 *   **Theme Switching**: Managed via Alpine in `_document.ex` with `localStorage` persistence.
 *   **Client-side Tabs**: Rapid view switching without server involvement.
 *   **Responsive Modals**: Includes auto-focusing (`$refs`) and click-outside-to-close interactions.

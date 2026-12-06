@@ -13,7 +13,7 @@ In a Nex application, state is typically divided into multiple layers:
 | **Use Case** | Menu toggles, instant previews | Shopping carts, temporary forms, search filters | User authentication (login status), preferences | User profiles, order data |
 | **Sync Overhead** | 0 (Local) | Low (AJAX) | Low (AJAX/Navigation) | High (DB IO) |
 
-*\*Note: Nex does not include client-side JS libraries by default. This layer is applicable only if you choose to include libraries like Alpine.js or Datastar.*
+*\*Note: Nex does not include client-side JS libraries by default. This layer is applicable only if you choose to include libraries like Alpine.js.*
 
 ## 2. Nex.Store Design Intent: Ephemeral State
 
@@ -57,7 +57,7 @@ A specialized session store for one-time messages (e.g., "User saved successfull
 ```elixir
 # In your action
 Nex.Flash.put(:success, "Profile updated")
-{:redirect, "/profile"}
+Nex.redirect("/profile")
 
 # In your layout or page
 flash = Nex.Flash.get(:success)
@@ -72,7 +72,8 @@ flash = Nex.Flash.get(:success)
 *   **TTL Cleanup**:
     *   Every record has an `expires_at` timestamp.
     *   A background process periodically scans and deletes expired records to prevent memory leaks.
-    *   **Automatic Renewal**: Any `get` or `put` operation on state automatically extends its lifecycle.
+    *   **Page state**: Writes renew the page's expiry. Reads do not renew it.
+    *   **Session state**: Reading an existing value or changing session state renews the server-side expiry. Only session changes renew the browser cookie.
 
 ## 5. Best Practices
 

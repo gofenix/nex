@@ -23,9 +23,11 @@ Accessing parameters in code:
 defmodule MyApp.Pages.Users.Id do
   use Nex
   
-  def mount(%{"id" => id}) do
-    # id will be "123"
-    %{user: find_user(id)}
+  def mount(req) do
+    case Accounts.find_user(req.query["id"]) do
+      nil -> Nex.status(404)
+      user -> %{user: user}
+    end
   end
 end
 ```
@@ -36,9 +38,11 @@ If you need to capture all remaining path segments, use the `[...name]` syntax.
 
 *   `src/pages/docs/[...path].ex` -> `/docs/intro/getting-started` (params: `path=["intro", "getting-started"]`)
 
+Use `[[...path]].ex` for an optional catch-all. Read captured segments from `req.query["path"]`.
+
 ## 4. Parameter Priority
 
-When multiple sources have parameters with the same name, Nex follows this priority (former overrides latter):
+Nex merges these values into `req.query` in priority order. Submitted values stay in `req.body`.
 
 1.  **Path Parameters**: e.g., `id` in `/users/[id]`.
 2.  **Query Parameters**: e.g., `q` in `/search?q=nex`.
@@ -47,10 +51,14 @@ When multiple sources have parameters with the same name, Nex follows this prior
 
 When a URL matches multiple possible route files, Nex sorts them by priority:
 
-1.  **Exact Static Match** over **Dynamic Parameter Match**.
-2.  **Fewer Dynamic Parameters** first.
-3.  **Non-Catch-All** over **Catch-All**.
-4.  **Longer Path** first.
+1.  Static segment such as `new`.
+2.  Dynamic segment such as `[id]`.
+3.  Catch-all segment such as `[...path]`.
+4.  Optional catch-all segment such as `[[...path]]`.
 
 Example: Visiting `/users/new`
 *   If `src/pages/users/new.ex` exists, it will take priority over `src/pages/users/[id].ex`.
+
+## 6. Page Action Paths
+
+Append the action name to the concrete page path. For example, `POST /users/123/save` calls `MyApp.Pages.Users.Id.save(req)` with `req.query["id"] == "123"`.

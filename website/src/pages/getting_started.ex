@@ -1,29 +1,7 @@
 defmodule NexWebsite.Pages.GettingStarted do
   use Nex
 
-  @hello_example """
-  <div style="background: #1C1C1E; padding: 1rem 1.5rem; overflow-x: auto;"><pre><code style="color: #E8E8E8; font-family: monospace; font-size: 0.8rem; line-height: 1.65;">defmodule MyApp.Pages.Hello do
-    use Nex
-
-    def mount(_params) do
-      %{count: Nex.Store.get(:count, 0)}
-    end
-
-    def increment(_req) do
-      count = Nex.Store.update(:count, 0, &amp;(&amp;1 + 1))
-      ~H"&lt;span id=\\"count\\"&gt;{count}&lt;/span&gt;"
-    end
-
-    def render(assigns) do
-      ~H\"""
-      &lt;div class="p-8"&gt;
-        &lt;h1&gt;Count: &lt;span id="count"&gt;{@count}&lt;/span&gt;&lt;/h1&gt;
-        &lt;button hx-post="/increment" hx-target="#count"&gt;Click me&lt;/button&gt;
-      &lt;/div&gt;
-      \"""
-    end
-  end</code></pre></div>
-  """
+  alias NexWebsite.CodeExamples
 
   @structure_example """
   <div style="background: #1C1C1E; padding: 1rem 1.5rem; overflow-x: auto;"><pre><code style="color: #E8E8E8; font-family: monospace; font-size: 0.8rem; line-height: 1.7;">my_app/
@@ -41,10 +19,10 @@ defmodule NexWebsite.Pages.GettingStarted do
   `-- .env                 # Environment variables</code></pre></div>
   """
 
-  def mount(_params) do
+  def mount(_req) do
     %{
       title: "Quick Start - Nex Framework",
-      hello_example: @hello_example,
+      hello_example: CodeExamples.get("hello_page.md") |> CodeExamples.format_for_display(),
       structure_example: @structure_example
     }
   end
