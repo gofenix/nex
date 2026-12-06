@@ -1,10 +1,7 @@
 defmodule NexBase.Query do
-  @moduledoc """
-  Struct representing the intermediate state of a NexBase query.
-  """
+  @moduledoc "Intermediate state of a NexBase query."
 
   @type filter :: {atom(), atom(), term()}
-
   @type order_clause :: {:asc | :desc, atom()} | {:asc | :desc, atom(), keyword()}
 
   @type upsert_opts :: [

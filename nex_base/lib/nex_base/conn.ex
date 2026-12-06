@@ -1,12 +1,5 @@
 defmodule NexBase.Conn do
-  @moduledoc """
-  Represents a database connection configuration.
-
-  Created by `NexBase.init/1` and piped through query chains:
-
-      conn = NexBase.init(url: "postgres://localhost/mydb")
-      conn |> NexBase.from("users") |> NexBase.run()
-  """
+  @moduledoc "Database connection configuration created by NexBase.init/1."
 
   @type t :: %__MODULE__{
           name: atom(),
