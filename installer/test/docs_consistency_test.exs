@@ -24,6 +24,32 @@ defmodule Nex.DocsConsistencyTest do
     )
   end
 
+  test "public mount examples use the Nex.Req signature" do
+    assert_public_docs_do_not_match(
+      ~r/\bdef\s+mount\s*\(\s*(?:_?params\s*\)|%\{\s*")/,
+      "Found stale mount examples that do not accept Nex.Req"
+    )
+  end
+
+  test "public docs do not reference removed v0.5 modules or installer flags" do
+    assert_public_docs_do_not_match(
+      ~r/\b(?:Nex\.(?:Res|Datastar)|MyApp\.Layouts)\b|--frontend\b/,
+      "Found removed v0.5 modules or installer flags"
+    )
+  end
+
+  test "public docs use response constructors in place of legacy returns" do
+    assert_public_docs_do_not_match(
+      ~r/
+        \{\s*:(?:redirect|refresh)\s*[,}]
+        | (?:^\h*|->\h*|,\h*do:\h*):(?:not_found|empty)\h*(?:\#.*)?$
+        | \x60:(?:not_found|empty)\x60
+        | \breturns?\h+:(?:not_found|empty)\b
+      /mx,
+      "Found legacy mount or action response values"
+    )
+  end
+
   test "public docs do not describe action routing as referer-based" do
     assert_public_docs_do_not_match(
       ~r/referer-based|request source \(Referer\)/i,
@@ -88,8 +114,7 @@ defmodule Nex.DocsConsistencyTest do
       "README.md",
       "installer/README.md",
       "website/README.md",
-      "website/src/pages/features.ex",
-      "website/src/pages/getting_started.ex",
+      "website/src/pages/**/*.ex",
       "website/priv/docs/**/*.md",
       "website/priv/code_examples/**/*.md",
       "examples/**/README.md",

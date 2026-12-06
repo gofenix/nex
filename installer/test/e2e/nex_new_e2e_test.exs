@@ -78,49 +78,6 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
   end
 
   # =========================================================================
-  # basic (Datastar)
-  # =========================================================================
-
-  describe "basic starter (Datastar)" do
-    setup do
-      project = generate("e2e_datastar", ["--frontend", "datastar"])
-      on_exit(fn -> cleanup(project) end)
-      {:ok, project: project}
-    end
-
-    test "generates datastar-specific files without HTMX", %{project: p} do
-      assert File.exists?(Path.join(p, "src/api/counter.ex"))
-      assert File.exists?(Path.join(p, "src/pages/_app.ex"))
-      assert File.exists?(Path.join(p, "src/pages/_document.ex"))
-      assert File.exists?(Path.join(p, ".agents/skills/nex-project/SKILL.md"))
-      assert File.exists?(Path.join(p, ".agents/skills/nex-project/agents/openai.yaml"))
-      refute File.exists?(Path.join(p, "src/layouts.ex"))
-
-      doc = File.read!(Path.join(p, "src/pages/_document.ex"))
-      assert doc =~ "datastar"
-      refute doc =~ "htmx"
-    end
-
-    test "compiles without errors", %{project: p} do
-      assert {_, 0} = run(p, "mix", ["deps.get"])
-      assert {_, 0} = run(p, "mix", ["compile"])
-    end
-
-    @tag :e2e_server
-    test "starts and serves datastar page", %{project: p} do
-      run(p, "mix", ["deps.get"])
-      port = 4302
-      server = start_server(p, port)
-      on_exit(fn -> stop_server(server) end)
-
-      {status, body} = http_get(port, "/")
-      assert status == 200
-      assert body =~ "datastar"
-      refute body =~ "htmx.org"
-    end
-  end
-
-  # =========================================================================
   # saas
   # =========================================================================
 
@@ -210,13 +167,13 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
       assert skill =~ "[[...path]]"
       assert skill =~ "[id]"
 
-      # mount returns
-      assert skill =~ ":not_found"
-      assert skill =~ ~s({:redirect, "/path"})
-
-      # Nex.Res pipeline
-      assert skill =~ "Nex.Res"
-      assert skill =~ "Nex.Res.json"
+      # Request and response contract
+      assert skill =~ "def mount(_req)"
+      assert skill =~ "Nex.status(404)"
+      assert skill =~ "Nex.empty()"
+      assert skill =~ "Nex.Response"
+      assert skill =~ "Nex.json"
+      assert skill =~ "Nex.Config.configure/1"
 
       # HTMX helpers
       assert skill =~ "Nex.HTMX"
@@ -231,7 +188,7 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
       # req/body contract
       assert skill =~ "Nex.Req"
       assert skill =~ "req.body"
-      assert skill =~ "nil for GET"
+      assert skill =~ "when no body is present"
 
       assert openai_yaml =~ "display_name: \"Nex Project\""
       assert openai_yaml =~ "nex-project skill"

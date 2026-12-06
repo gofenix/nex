@@ -1,0 +1,11 @@
+defmodule <%= @module_name %>.Api.Health do
+  use Nex
+
+  def get(_req) do
+    case NexBase.sql("SELECT 1 AS ok", []) do
+      {:ok, _rows} ->
+        Nex.json(%{ok: true, service: "<%= @app_name %>", database: "ready"})
+      {:error, reason} -> Nex.json(%{ok: false, error: inspect(reason)}, status: 500)
+    end
+  end
+end

@@ -15,11 +15,7 @@ defmodule Mix.Tasks.Nex.New do
                           basic = minimal scaffold for learning Nex
                           saas  = auth + database + dashboard starter
 
-  ## Installation
-
-      cd installer
-      mix archive.build
-      mix archive.install
+  From the installer directory, run `mix archive.build` and `mix archive.install`.
   """
 
   use Mix.Task
@@ -27,12 +23,6 @@ defmodule Mix.Tasks.Nex.New do
   alias Nex.New.{Generator, Messages, Options}
 
   @shortdoc "Create a new Nex project"
-
-  def run([]) do
-    Mix.raise(
-      "Expected project name. Usage: mix nex.new my_app [--path PATH] [--starter STARTER]"
-    )
-  end
 
   def run(args) do
     %{assigns: assigns, name: name, project_path: project_path, base_path: base_path, starter: starter} =

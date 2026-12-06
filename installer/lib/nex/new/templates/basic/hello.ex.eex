@@ -1,0 +1,26 @@
+defmodule <%= @module_name %>.Api.Hello do
+  @moduledoc "Example Nex.Req endpoint: GET /api/hello?name=World or POST /api/hello with a name in the body."
+  use Nex
+
+  def get(req) do
+    name = req.query["name"] || "World"
+
+    Nex.json(%{
+      message: "Hello, #{name}!",
+      timestamp: DateTime.utc_now() |> DateTime.to_iso8601()
+    })
+  end
+
+  def post(req) do
+    name = req.body["name"]
+
+    if is_nil(name) or name == "" do
+      Nex.json(%{error: "Name is required"}, status: 400)
+    else
+      Nex.json(%{
+        message: "Hello, #{name}! Welcome to Nex.",
+        created_at: DateTime.utc_now() |> DateTime.to_iso8601()
+      }, status: 201)
+    end
+  end
+end

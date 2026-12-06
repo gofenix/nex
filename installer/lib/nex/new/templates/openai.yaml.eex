@@ -1,0 +1,4 @@
+interface:
+  display_name: "Nex Project"
+  short_description: "Canonical rules for editing this generated Nex application."
+  default_prompt: "Load the nex-project skill before editing code in this repository and follow its routing, page, API, HTMX, and NexBase rules."

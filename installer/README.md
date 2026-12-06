@@ -51,9 +51,15 @@ With `--starter saas`, it also adds:
 - Starter project CRUD
 - Automatic schema bootstrap on app start
 
+## Verify the generated app
+
+Run `mix nex.check` to validate routes, HTMX targets, and handler signatures. Use `mix nex.check --json` in scripts and CI. Use `Nex.Test` in ExUnit to make requests through the Nex handler and assert HTML, JSON, redirects, and HTMX headers.
+
+Keep runtime settings in `.env`. Set application-level Nex options with `Nex.Config.configure/1` during application startup or pass them to `{Nex.Supervisor, opts}` when supervising Nex yourself.
+
 ## Documentation
 
-For more information about the Nex framework, visit the [GitHub repository](https://github.com/gofenix/nex).
+For more information about the Nex framework, see the [Nex v0.5 Contract](../NEX_CONTRACT.md) and the [GitHub repository](https://github.com/gofenix/nex).
 
 ## License
 

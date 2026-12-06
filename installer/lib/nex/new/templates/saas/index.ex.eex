@@ -1,0 +1,68 @@
+defmodule <%= @module_name %>.Pages.Index do
+  use Nex
+
+  def mount(_req) do
+    current_user = <%= @module_name %>.Accounts.current_user()
+
+    recent_projects =
+      with %{"id" => id} <- current_user,
+           {:ok, projects} <- <%= @module_name %>.Workspace.list_projects(id),
+           do: Enum.take(projects, 3), else: (_ -> [])
+
+    %{
+      title: "<%= @module_name %> Starter", current_user: current_user,
+      recent_projects: recent_projects, flash: Flash.pop_all()
+    }
+  end
+
+  def render(assigns) do
+    ~H"""
+    <div class="space-y-8">
+      <<%= @module_name %>.Components.Flash.messages flash={@flash} />
+      <section class="grid gap-8 rounded-[2rem] bg-slate-950 px-8 py-10 text-white lg:grid-cols-[1.3fr_0.7fr]">
+        <div class="space-y-5">
+          <p class="text-xs font-semibold uppercase tracking-[0.24em] text-cyan-300">SaaS starter</p>
+          <h1 class="max-w-2xl text-4xl font-black tracking-tight sm:text-5xl">Ship auth, data, and a real dashboard before lunch.</h1>
+          <p class="max-w-2xl text-base leading-7 text-slate-300">This starter wires Nex pages, HTMX actions, NexBase, session auth, and a protected product dashboard into one cohesive starting point.</p>
+          <div class="flex flex-wrap gap-3">
+            <a :if={@current_user} href="/dashboard" class="btn btn-primary">Open dashboard</a>
+            <a :if={!@current_user} href="/signup" class="btn btn-primary">Create account</a>
+            <a :if={!@current_user} href="/login" class="btn btn-outline btn-info">Log in</a>
+          </div>
+        </div>
+        <div class="rounded-[1.75rem] border border-white/10 bg-white/5 p-6">
+          <p class="text-sm font-semibold uppercase tracking-[0.18em] text-slate-400">What is included</p>
+          <ul class="mt-4 space-y-3 text-sm text-slate-200">
+            <li>Database-backed accounts with secure password hashing</li>
+            <li>Protected dashboard routes via Nex middleware</li>
+            <li>Starter project CRUD powered by HTMX actions</li>
+            <li>SQLite by default, Postgres-ready via `DATABASE_URL`</li>
+          </ul>
+        </div>
+      </section>
+      <section :if={@current_user} class="grid gap-6 rounded-[2rem] border border-black/10 bg-white/80 p-8 shadow-sm lg:grid-cols-[0.55fr_0.45fr]">
+        <div class="space-y-2">
+          <p class="text-sm font-semibold uppercase tracking-[0.18em] text-slate-400">Welcome back</p>
+          <h2 class="text-3xl font-black tracking-tight text-slate-950">{@current_user["name"]}</h2>
+          <p class="max-w-xl text-sm leading-7 text-slate-600">Your account is live. Head to the dashboard to create and manage projects, inspect the generated code, and start shaping the product from a real base.</p>
+        </div>
+        <div class="rounded-[1.5rem] bg-stone-100 p-6">
+          <p class="text-sm font-semibold uppercase tracking-[0.18em] text-stone-500">Recent projects</p>
+          <div class="mt-4 space-y-3" :if={@recent_projects != []}>
+            <div :for={project <- @recent_projects} class="rounded-2xl border border-stone-200 bg-white px-4 py-3">
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <p class="font-semibold text-slate-900">{project["name"]}</p>
+                  <p class="text-xs uppercase tracking-[0.18em] text-slate-400">{project["plan"]} plan</p>
+                </div>
+                <span class="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700">{project["status"]}</span>
+              </div>
+            </div>
+          </div>
+          <p :if={@recent_projects == []} class="mt-4 text-sm text-slate-500">No projects yet. Create your first one from the dashboard.</p>
+        </div>
+      </section>
+    </div>
+    """
+  end
+end

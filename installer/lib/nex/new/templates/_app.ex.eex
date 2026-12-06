@@ -1,0 +1,34 @@
+defmodule <%= @module_name %>.Pages.App do
+  use Nex
+
+  def render(assigns) do
+    ~H"""
+<%= if @saas? do %>
+    <div class="min-h-screen">
+      <header class="border-b border-black/10 bg-white/80 backdrop-blur">
+        <div class="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+          <a href="/" class="text-lg font-black tracking-tight text-slate-950"><%= @module_name %></a>
+          <nav class="flex items-center gap-3 text-sm">
+            <a :if={@current_user} href="/dashboard" class="btn btn-sm btn-ghost">Dashboard</a>
+            <span :if={@current_user} class="hidden text-slate-500 sm:inline">Signed in as {@current_user["name"]}</span>
+            <form :if={@current_user} hx-post="/dashboard/logout" hx-target="body">
+              <button type="submit" class="btn btn-sm btn-primary">Logout</button>
+            </form>
+            <a :if={!@current_user} href="/login" class="btn btn-sm btn-ghost">Log in</a>
+            <a :if={!@current_user} href="/signup" class="btn btn-sm btn-primary">Create account</a>
+          </nav>
+        </div>
+      </header>
+      <main class="mx-auto max-w-6xl px-6 py-10">{raw(@inner_content)}</main>
+    </div>
+<% else %>
+    <nav class="navbar bg-base-100 shadow-sm">
+      <div class="max-w-4xl mx-auto w-full px-4">
+        <a href="/" class="btn btn-ghost text-xl"><%= @module_name %></a>
+      </div>
+    </nav>
+    <main class="max-w-4xl mx-auto px-4 py-8">{raw(@inner_content)}</main>
+<% end %>
+    """
+  end
+end

@@ -1,0 +1,76 @@
+<%
+{page, title, heading, description, path, session_message} =
+  if @signup? do
+    {"Signup", "Create account", "Launch your first workspace",
+     "This starter provisions the database schema automatically and signs you in after the account is created.",
+     "/signup/create_account", "You already have an active session. Go straight to"}
+  else
+    {"Login", "Log in", "Welcome back",
+     "Use the account you created from the starter signup flow.",
+     "/login/authenticate", "You are already signed in as"}
+  end
+
+fields = [{"Email", "email", "email", "founder@example.com"},
+          {"Password", "password", "password", "At least 8 characters"}]
+fields = if @signup?, do: [{"Name", "text", "name", "Ada Lovelace"} | fields], else: fields
+%>
+defmodule <%= @module_name %>.Pages.<%= page %> do
+  use Nex
+  alias <%= @module_name %>.Accounts
+
+  def mount(_req), do: %{title: "<%= title %>", current_user: Accounts.current_user(), flash: Flash.pop_all()}
+
+  def render(assigns) do
+    ~H"""
+    <div class="mx-auto max-w-md space-y-6">
+      <<%= @module_name %>.Components.Flash.messages flash={@flash} />
+      <div class="rounded-[2rem] border border-black/10 bg-white/90 p-8 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400"><%= if @signup?, do: title, else: "Sign in" %></p>
+        <h1 class="mt-3 text-3xl font-black tracking-tight text-slate-950"><%= heading %></h1>
+        <p class="mt-2 text-sm leading-7 text-slate-600"><%= description %></p>
+        <div :if={@current_user} class="mt-6 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          <%= session_message %><%= unless @signup?, do: ~s( {@current_user["name"]}. Head to) %> <a href="/dashboard" class="font-semibold underline">the dashboard</a>.
+        </div>
+        <form :if={!@current_user} hx-post="<%= path %>" hx-target="body" class="mt-8 space-y-4">
+<%= for {label, type, name, placeholder} <- fields do %>
+          <label class="form-control">
+            <span class="label"><span class="label-text font-medium text-slate-700"><%= label %></span></span>
+            <input type="<%= type %>" name="<%= name %>" placeholder="<%= placeholder %>" class="input input-bordered w-full bg-white" />
+          </label>
+<% end %>
+          <button type="submit" class="btn btn-primary mt-2 w-full"><%= title %></button>
+        </form>
+      </div>
+    </div>
+    """
+  end
+
+<%= if @signup? do %>
+  def create_account(req) do
+    with {:ok, user} <- Accounts.register_user(req.body),
+         attrs = %{"name" => user["name"] <> "'s first project"},
+         {:ok, _result} <- <%= @module_name %>.Workspace.create_project(user["id"], attrs) do
+      sign_in(user, "Account created. Your workspace is ready.")
+    else
+      {:error, message} ->
+        Flash.put(:error, message)
+        Nex.redirect("/signup")
+    end
+  end
+<% else %>
+  def authenticate(req) do
+    case Accounts.authenticate_user(req.body["email"], req.body["password"]) do
+      {:ok, user} ->
+        sign_in(user, "Welcome back, #{user["name"]}.")
+      {:error, message} ->
+        Flash.put(:error, message)
+        Nex.redirect("/login")
+    end
+  end
+<% end %>
+  defp sign_in(user, message) do
+    Session.put(:user_id, user["id"])
+    Flash.put(:success, message)
+    Nex.redirect("/dashboard")
+  end
+end

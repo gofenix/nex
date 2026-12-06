@@ -1,0 +1,12 @@
+# <%= @module_name %> — Nex AI Entry
+
+Load the `nex-project` skill at `.agents/skills/nex-project/SKILL.md` before changing this project. Tools without skill discovery should open that file directly. Follow the skill when updating this guide or writing code.
+
+## Nex v0.5 at a glance
+
+- Mounts, actions, and API handlers take `Nex.Req`. Read path and query parameters from `req.query` and body parameters from `req.body`.
+- Mounts return an assigns map or a `Nex.Response`. Actions and API handlers return a `Nex.Response` or rendered HEEx.
+- Use filesystem routes, HTMX, and explicit action URLs such as `/dashboard/create_project`.
+- Use `_app.ex` for shared app chrome and `_document.ex` for the HTML shell.
+- Keep runtime settings in `.env` and framework options in `Nex.Config.configure/1` or the `Nex.Supervisor` child spec.
+- Run `mix nex.check` (`--json` for structured output), then run `mix test` with `Nex.Test` requests.

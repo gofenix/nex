@@ -1,0 +1,44 @@
+# <%= @module_name %>
+
+A [Nex](https://github.com/gofenix/nex) starter with <%= if @saas?, do: "HTMX, session authentication, and a protected project dashboard. NexBase creates the SQLite schema at startup.", else: "an HTMX counter, a reusable card component, and the GET/POST `/api/hello` endpoint." %>
+
+Run `mix deps.get` and `mix nex.dev`, then open http://localhost:4000.
+
+## Project structure
+
+- `src/application.ex` starts your application's supervised processes.
+- `src/pages/` holds file-based page routes. `_app.ex` adds app chrome and `_document.ex` supplies the HTML shell.
+- `src/api/` serves `/api/` routes, and `src/components/` holds HEEx components. Copy `.env.example` to `.env` to customize runtime settings.
+- `AGENTS.md` directs AI tools to `.agents/skills/nex-project/SKILL.md`, which explains the Nex v0.5 contract.
+
+<%= if @saas? do %>
+## Accounts and projects
+
+Sign up at `/signup`, sign in at `/login`, and create or archive projects at `/dashboard`. `/api/health` checks database connectivity.
+
+`src/accounts.ex` handles users, `src/workspace.ex` manages projects, `src/data.ex` bootstraps the schema, and `src/plugs/require_auth.ex` protects private routes. SQLite files live in `db/` by default.
+
+To use PostgreSQL, set `DATABASE_URL=postgresql://user:password@localhost:5432/<%= @app_name %>` in `.env` and set `DATABASE_SSL` to match the server. Startup creates the schema in the configured database.
+<% else %>
+## Add a page
+
+Create `src/pages/about.ex` for `GET /about`.
+
+```elixir
+defmodule <%= @module_name %>.Pages.About do
+  use Nex
+  def mount(_req), do: %{title: "About"}
+  def render(assigns), do: ~H"<h1>{@title}</h1>"
+end
+```
+<% end %>
+
+## Deployment
+
+Use `MIX_ENV=prod mix nex.start` or build the included Dockerfile.
+
+```bash
+docker build -t <%= @app_name %> .
+docker run -p 4000:4000 <%= @app_name %>
+```
+See the [Nex documentation](https://hexdocs.pm/nex_core) and [source](https://github.com/gofenix/nex).

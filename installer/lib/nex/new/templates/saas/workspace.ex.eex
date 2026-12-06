@@ -1,0 +1,66 @@
+defmodule <%= @module_name %>.Workspace do
+  @plans ["starter", "growth", "scale"]
+
+  def list_projects(user_id) do
+    with {:ok, id} <- parse_id(user_id) do
+      NexBase.from("projects")
+      |> NexBase.eq(:user_id, id)
+      |> NexBase.is(:archived_at, nil)
+      |> NexBase.order(:inserted_at, :desc)
+      |> NexBase.run()
+    end
+  end
+
+  def create_project(user_id, attrs) do
+    with {:ok, id} <- parse_id(user_id),
+         {:ok, name} <- validate_name(attrs["name"]) do
+      NexBase.from("projects")
+      |> NexBase.insert(%{
+        user_id: id, name: name, plan: normalize_plan(attrs["plan"]), status: "active",
+        inserted_at: timestamp(), updated_at: timestamp(), archived_at: nil
+      })
+      |> NexBase.run()
+    end
+  end
+
+  def archive_project(user_id, project_id) do
+    with {:ok, user_id} <- parse_id(user_id),
+         {:ok, project_id} <- parse_id(project_id) do
+      NexBase.from("projects")
+      |> NexBase.eq(:id, project_id)
+      |> NexBase.eq(:user_id, user_id)
+      |> NexBase.update(%{status: "archived", archived_at: timestamp(), updated_at: timestamp()})
+      |> NexBase.run()
+    end
+  end
+
+  defp validate_name(nil), do: {:error, "Project name is required."}
+
+  defp validate_name(name) do
+    cleaned = name |> to_string() |> String.trim()
+
+    cond do
+      cleaned == "" -> {:error, "Project name is required."}
+      String.length(cleaned) < 2 -> {:error, "Project name must be at least 2 characters."}
+      true -> {:ok, cleaned}
+    end
+  end
+
+  defp normalize_plan(plan) do
+    normalized = plan |> to_string() |> String.trim() |> String.downcase()
+    if normalized in @plans, do: normalized, else: "starter"
+  end
+
+  defp parse_id(value) when is_integer(value), do: {:ok, value}
+
+  defp parse_id(value) when is_binary(value) do
+    case Integer.parse(value) do
+      {id, ""} -> {:ok, id}
+      _ -> {:error, "Invalid identifier."}
+    end
+  end
+
+  defp parse_id(_value), do: {:error, "Invalid identifier."}
+
+  defp timestamp, do: DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+end

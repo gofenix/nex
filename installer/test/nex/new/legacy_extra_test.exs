@@ -1,8 +1,6 @@
 defmodule Nex.New.LegacyExtraTest do
   use ExUnit.Case, async: false
 
-  import ExUnit.CaptureIO
-
   alias Nex.New.{Legacy, Options}
 
   setup do
@@ -36,26 +34,6 @@ defmodule Nex.New.LegacyExtraTest do
     end
   end
 
-  describe "Legacy.normalize_frontend/1" do
-    test "nil defaults to :htmx" do
-      assert Legacy.normalize_frontend(nil) == :htmx
-    end
-
-    test "\"htmx\" becomes :htmx" do
-      assert Legacy.normalize_frontend("htmx") == :htmx
-    end
-
-    test "\"datastar\" becomes :datastar" do
-      assert Legacy.normalize_frontend("datastar") == :datastar
-    end
-
-    test "unknown frontend raises Mix.Error" do
-      assert_raise Mix.Error, ~r/Unknown frontend/, fn ->
-        Legacy.normalize_frontend("react")
-      end
-    end
-  end
-
   describe "Legacy.starter_label/1" do
     test ":basic returns empty string" do
       assert Legacy.starter_label(:basic) == ""
@@ -63,16 +41,6 @@ defmodule Nex.New.LegacyExtraTest do
 
     test ":saas returns (starter: saas)" do
       assert Legacy.starter_label(:saas) == " (starter: saas)"
-    end
-  end
-
-  describe "Legacy.frontend_label/1" do
-    test ":htmx returns empty string" do
-      assert Legacy.frontend_label(:htmx) == ""
-    end
-
-    test ":datastar returns (frontend: datastar)" do
-      assert Legacy.frontend_label(:datastar) == " (frontend: datastar)"
     end
   end
 
@@ -149,22 +117,6 @@ defmodule Nex.New.LegacyExtraTest do
     end
   end
 
-  describe "Legacy.run/1 error paths" do
-    test "empty args raises asking for project name" do
-      assert_raise Mix.Error, ~r/Expected project name/, fn ->
-        Legacy.run([])
-      end
-    end
-
-    test "invalid name raises validation error", %{tmp_dir: tmp_dir} do
-      assert_raise Mix.Error, ~r/Project name must start with a letter/, fn ->
-        capture_io(fn ->
-          Legacy.run(["123_invalid", "--path", tmp_dir])
-        end)
-      end
-    end
-  end
-
   describe "Options.parse!/1 error paths" do
     test "missing project name raises" do
       assert_raise Mix.Error, ~r/Expected project name/, fn ->
@@ -184,9 +136,9 @@ defmodule Nex.New.LegacyExtraTest do
       end
     end
 
-    test "unknown frontend raises" do
-      assert_raise Mix.Error, ~r/Unknown frontend/, fn ->
-        Options.parse!(["myapp", "--frontend", "nonexistent"])
+    test "removed frontend flag is an unknown option" do
+      assert_raise Mix.Error, ~r/Unknown option\(s\): --frontend/, fn ->
+        Options.parse!(["myapp", "--frontend", "htmx"])
       end
     end
 
@@ -205,7 +157,6 @@ defmodule Nex.New.LegacyExtraTest do
       result = Options.parse!(["testapp", "--path", tmp_dir])
       assert result.name == "testapp"
       assert result.starter == :basic
-      assert result.frontend == :htmx
       assert result.assigns.app_name == "testapp"
       assert result.assigns.module_name == "Testapp"
     end
@@ -214,20 +165,11 @@ defmodule Nex.New.LegacyExtraTest do
       result = Options.parse!(["mysaas", "--starter", "saas", "--path", tmp_dir])
       assert result.starter == :saas
     end
-
-    test "parses datastar frontend", %{tmp_dir: tmp_dir} do
-      result = Options.parse!(["dsapp", "--frontend", "datastar", "--path", tmp_dir])
-      assert result.frontend == :datastar
-    end
   end
 
   describe "Options delegated functions" do
     test "starter_label delegates to Legacy" do
       assert Options.starter_label(:basic) == Legacy.starter_label(:basic)
-    end
-
-    test "frontend_label delegates to Legacy" do
-      assert Options.frontend_label(:htmx) == Legacy.frontend_label(:htmx)
     end
 
     test "skip_deps_install? delegates to Legacy" do
@@ -245,9 +187,7 @@ defmodule Nex.New.LegacyExtraTest do
       on_exit(fn -> File.rm_rf!(tmp_dir) end)
 
       assert_raise Mix.Error, ~r/Path .* already exists/, fn ->
-        capture_io(fn ->
-          Legacy.run(["myapp", "--path", tmp_dir])
-        end)
+        Options.parse!(["myapp", "--path", tmp_dir])
       end
     end
 

@@ -30,6 +30,7 @@ defmodule Mix.Tasks.Nex.NewTest do
     refute File.exists?(Path.join(project_path, "src/pages/dashboard.ex"))
     refute File.exists?(Path.join(project_path, "db"))
     assert_ai_onboarding_files(project_path)
+    assert_v05_contract(project_path, ["/increment", "/reset"])
 
     mix_exs = File.read!(Path.join(project_path, "mix.exs"))
     assert mix_exs =~ "{:nex_core,"
@@ -55,27 +56,12 @@ defmodule Mix.Tasks.Nex.NewTest do
     assert skill =~ "req.body"
   end
 
-  test "generates the basic starter with datastar frontend", %{tmp_dir: tmp_dir} do
-    project_path = generate_project(tmp_dir, "ds_app", ["--frontend", "datastar"])
+  test "rejects the removed frontend option", %{tmp_dir: tmp_dir} do
+    assert_raise Mix.Error, ~r/Unknown option\(s\): --frontend/, fn ->
+      generate_project(tmp_dir, "unknown_frontend", ["--frontend", "htmx"])
+    end
 
-    assert File.exists?(Path.join(project_path, "src/pages/_app.ex"))
-    assert File.exists?(Path.join(project_path, "src/pages/_document.ex"))
-    assert File.exists?(Path.join(project_path, "src/api/counter.ex"))
-    refute File.exists?(Path.join(project_path, "src/layouts.ex"))
-    assert_ai_onboarding_files(project_path)
-
-    doc = File.read!(Path.join(project_path, "src/pages/_document.ex"))
-    assert doc =~ "datastar"
-    refute doc =~ "htmx"
-
-    index = File.read!(Path.join(project_path, "src/pages/index.ex"))
-    assert index =~ "data-signals"
-
-    readme = File.read!(Path.join(project_path, "README.md"))
-    assert readme =~ "_document.ex"
-    assert readme =~ "_app.ex"
-    assert readme =~ ".agents/skills/nex-project/SKILL.md"
-    refute readme =~ "src/layouts.ex"
+    refute File.exists?(Path.join(tmp_dir, "unknown_frontend"))
   end
 
   test "generates the saas starter with auth, data, and req-based actions", %{tmp_dir: tmp_dir} do
@@ -90,13 +76,22 @@ defmodule Mix.Tasks.Nex.NewTest do
     assert File.exists?(Path.join(project_path, "src/api/health.ex"))
     assert_ai_onboarding_files(project_path)
 
+    assert_v05_contract(project_path, [
+      "/dashboard/archive_project",
+      "/dashboard/create_project",
+      "/dashboard/logout",
+      "/login/authenticate",
+      "/signup/create_account"
+    ])
+
     mix_exs = File.read!(Path.join(project_path, "mix.exs"))
     assert mix_exs =~ "{:nex_base,"
     assert mix_exs =~ "{:ecto_sqlite3,"
     assert mix_exs =~ "{:pbkdf2_elixir,"
 
     application = File.read!(Path.join(project_path, "src/application.ex"))
-    assert application =~ "Application.put_env(:nex_core, :plugs, ["
+    assert application =~ "Nex.Config.configure(plugs: ["
+    refute application =~ "Application.put_env(:nex_core"
     assert application =~ "NexBase.init("
 
     dashboard = File.read!(Path.join(project_path, "src/pages/dashboard.ex"))
@@ -129,7 +124,7 @@ defmodule Mix.Tasks.Nex.NewTest do
 
     skill = File.read!(Path.join(project_path, ".agents/skills/nex-project/SKILL.md"))
     assert skill =~ "def save(req) do"
-    assert skill =~ "name = req.body[\"name\"]"
+    assert skill =~ ~s'(req.body || %{})["name"]'
     assert skill =~ "layout, do: :none"
 
     env_example = File.read!(Path.join(project_path, ".env.example"))
@@ -159,6 +154,32 @@ defmodule Mix.Tasks.Nex.NewTest do
     assert File.exists?(Path.join(project_path, ".agents/skills/nex-project/SKILL.md"))
 
     assert File.exists?(Path.join(project_path, ".agents/skills/nex-project/agents/openai.yaml"))
+  end
+
+  defp assert_v05_contract(project_path, expected_action_paths) do
+    sources = Path.wildcard(Path.join(project_path, "src/**/*.ex"))
+    docs = ~w(README.md AGENTS.md .agents/skills/nex-project/SKILL.md)
+
+    legacy =
+      ~r/\bNex\.Res\b|\{:(?:redirect|refresh),|:(?:empty|not_found)\b|mount\(_params\)|Datastar/i
+
+    for file <- sources ++ Enum.map(docs, &Path.join(project_path, &1)) do
+      refute File.read!(file) =~ legacy, "legacy Nex pattern in #{file}"
+    end
+
+    source = Enum.map_join(sources, "\n", &File.read!/1)
+
+    mounts = Regex.scan(~r/def mount\(([^)]*)\)/, source, capture: :all_but_first)
+    assert mounts != []
+    assert Enum.all?(mounts, fn [arg] -> arg in ["req", "_req"] end)
+
+    paths =
+      ~r/hx-(?:post|put|patch|delete)="([^"]+)"/
+      |> Regex.scan(source, capture: :all_but_first)
+      |> List.flatten()
+      |> Enum.sort()
+
+    assert paths == expected_action_paths
   end
 
   defp restore_env(key, nil), do: System.delete_env(key)

@@ -1,0 +1,22 @@
+defmodule <%= @module_name %>.Application do
+  use Application
+
+  @impl true
+  def start(_type, _args) do
+    opts = [strategy: :one_for_one, name: <%= @module_name %>.Supervisor]
+<%= if @saas? do %>
+    Nex.Env.init()
+    <%= @module_name %>.Data.ensure_database_dir!()
+    Nex.Config.configure(plugs: [<%= @module_name %>.Plugs.RequireAuth])
+    conn = NexBase.init(url: Nex.Env.get(:database_url, "<%= @database_url %>"),
+                        ssl: Nex.Env.get_boolean(:database_ssl, false), prepare: :unnamed)
+    with {:ok, _pid} = started <- Supervisor.start_link([{NexBase.Repo, conn}], opts) do
+      <%= @module_name %>.Data.ensure_schema!()
+      started
+    end
+<% else %>
+    # Add app processes here. mix nex.dev and mix nex.start start Nex.
+    Supervisor.start_link([], opts)
+<% end %>
+  end
+end
