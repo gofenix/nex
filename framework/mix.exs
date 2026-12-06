@@ -4,12 +4,13 @@ defmodule Nex.MixProject do
   def project do
     [
       app: :nex_core,
-      version: "0.4.3",
+      version: "0.5.0",
       elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
       deps: deps(),
       description: "A minimalist Elixir web framework powered by HTMX",
       package: package(),
+      test_ignore_filters: [~r{\Atest/fixtures/}, ~r{_helper\.exs\z}],
       test_coverage: [summary: [threshold: 0]]
     ]
   end

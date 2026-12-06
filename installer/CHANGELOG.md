@@ -5,6 +5,13 @@ All notable changes to the Nex framework will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Nex 0.5.0] - 2026-12-07
+
+### Changed
+- **HTMX-only starters**: Removed the `--frontend` flag and Datastar templates so `basic` and `saas` starters follow the unified v0.5 HTMX contract (`NEX_CONTRACT.md`).
+- **v0.5 contract templates**: Updated all generated starter pages, APIs, `AGENTS.md`, and `.agents/skills/nex-project/SKILL.md` to use `mount(req)`, explicit action paths, `Nex.Config.configure/1`, `mix nex.check`, and `Nex.Test`.
+- **Slimmed installer**: Extracted templates into EEx files and reduced `installer/lib/` by 56.3% with zero behavioral regressions.
+
 ## [Nex 0.4.3] - 2026-06-06
 
 ### Added

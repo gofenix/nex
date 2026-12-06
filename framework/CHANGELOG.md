@@ -5,6 +5,38 @@ All notable changes to the Nex framework will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Nex 0.5.0] - 2026-12-07
+
+### Performance
+
+- Compile route and layout lookups for reuse across requests, and reuse initialized middleware and static serving options.
+- Store page and session state in one ETS row per scope, and skip session cookie signing on read-only requests.
+- Sign new CSRF and session tokens with compact HMAC-SHA256 tokens while accepting unexpired legacy tokens.
+- Avoid redundant request parsing, page ID generation for stateless APIs, and form regex scans on pages without forms.
+
+### Philosophy & Breaking Changes (Contract Convergence)
+Nex 0.5.0 converges the framework onto a single, zero-ambiguity contract documented in `NEX_CONTRACT.md`, making HTMX the sole first-class frontend protocol and eliminating behavioral inconsistencies across pages, actions, and APIs.
+
+- **Unified Request Contract (`Nex.Req`)**:
+  - `mount/1` now receives `%Nex.Req{}` instead of a flat params map (matching Page Actions and API Handlers). Read path and query string parameters from `req.query`.
+  - Fixed `req.query` contamination: request body parameters are no longer merged into `req.query` in Page Actions or API Handlers.
+- **Unified Response Pipeline (`Nex.Handler.Responder`)**:
+  - Pages, Page Actions, and API Handlers now share a single response pipeline.
+  - `Nex.redirect/2` and `Nex.refresh/1` are uniformly HTMX-aware across `mount/1`, Page Actions, and API Handlers (`200` + `HX-Redirect`/`HX-Refresh` for HTMX requests; HTTP `302` for standard requests).
+  - `Nex.stream/1` now formats SSE events identically in both Page Actions and API Handlers.
+  - `Nex.html/2` accepts both binary strings and HEEx (`%Phoenix.LiveView.Rendered{}`) everywhere.
+  - Added `Nex.empty/1`, `Nex.refresh/1`, `Nex.header/3`, pipe-friendly `Nex.status/2`, and `Nex.HTMX` request inspection helpers (`request?/1`, `boosted?/1`, `target/1`, `trigger_name/1`, `trigger_id/1`, `current_url/1`).
+  - Removed parallel/local-only response APIs: `Nex.Res`, `{:redirect, _}`, `{:refresh, _}`, `:not_found`, and `:empty`.
+- **Explicit Action Routing**:
+  - Removed client-side JS single-segment path rewriting and server-side `Referer`-based action guessing. Action paths are now explicit and deterministic across HTMX, standard HTML forms, and tests.
+- **HTMX-First Convergence & Cleanup**:
+  - Removed `Nex.Datastar`, `examples/datastar_demo`, legacy `MyApp.Layouts` fallback, and duplicate installer options/legacy paths.
+  - Consolidated framework runtime configuration under explicit startup options alongside `.env` (`Nex.Env`).
+- **Agent Guardrails**:
+  - Added `NEX_CONTRACT.md` as the single source of truth for framework invariants.
+  - Added `mix nex.check` for static route, `hx-*` target, and signature verification (with `--json` output).
+  - Added `Nex.Test` for fast, full-pipeline HTMX/HTTP testing.
+
 ## [Nex 0.4.3] - 2026-06-06
 
 ### Added
