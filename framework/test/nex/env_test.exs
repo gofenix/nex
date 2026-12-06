@@ -120,7 +120,7 @@ defmodule Nex.EnvTest do
 
     test "uses progname when mix_project_path is nil" do
       # Expand the progname path and take its dirname
-      progname = '/usr/local/bin/my_app'
+      progname = ~c"/usr/local/bin/my_app"
 
       result = Env.detect_project_root(mix_project_path: nil, progname: progname)
       assert String.ends_with?(result, Path.join(["usr", "local", "bin"]))

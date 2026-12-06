@@ -3,7 +3,56 @@ defmodule Nex.HTMXTest do
   import Phoenix.Component
   import Nex.HTMX
 
-  alias Nex.Response
+  alias Nex.{Req, Response}
+
+  describe "HTMX request inspection" do
+    test "reads all six headers from requests with mixed-case names" do
+      conn = %Plug.Conn{
+        req_headers: [
+          {"HX-Request", "true"},
+          {"hX-BoOsTeD", "true"},
+          {"HX-Target", "results"},
+          {"HX-Trigger-Name", "search"},
+          {"HX-Trigger", "submit-search"},
+          {"HX-Current-URL", "https://example.com/search?q=Nex"}
+        ]
+      }
+
+      req = Req.from_plug_conn(conn)
+
+      assert request?(req)
+      assert boosted?(req)
+      assert target(req) == "results"
+      assert trigger_name(req) == "search"
+      assert trigger_id(req) == "submit-search"
+      assert current_url(req) == "https://example.com/search?q=Nex"
+    end
+
+    test "handles absent headers" do
+      req = Req.from_plug_conn(%Plug.Conn{})
+
+      refute request?(req)
+      refute boosted?(req)
+      assert target(req) == nil
+      assert trigger_name(req) == nil
+      assert trigger_id(req) == nil
+      assert current_url(req) == nil
+    end
+
+    test "request?/1 accepts any non-empty binary except false" do
+      assert request?(%Req{headers: %{"hx-request" => "custom"}})
+
+      for value <- ["", "false", true] do
+        refute request?(%Req{headers: %{"hx-request" => value}})
+      end
+    end
+
+    test "boosted?/1 requires the exact true value" do
+      for value <- ["", "false", "TRUE", true] do
+        refute boosted?(%Req{headers: %{"hx-boosted" => value}})
+      end
+    end
+  end
 
   describe "HTMX header helpers" do
     test "push_url/2 adds hx-push-url header to HEEx" do

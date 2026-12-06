@@ -1,0 +1,233 @@
+defmodule Nex.CheckTest do
+  use ExUnit.Case, async: false
+  import ExUnit.CaptureIO
+
+  setup do
+    src = Path.join(System.tmp_dir!(), "nex-check-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(src)
+    on_exit(fn -> File.rm_rf!(src) end)
+    %{src: src}
+  end
+
+  test "reports routes and checks static and interpolated HTMX targets", %{src: src} do
+    index =
+      write(src, "pages/index.ex", ~S'''
+      defmodule Demo.Pages.Index do
+        def mount(%Nex.Req{} = _req), do: %{status: :empty}
+        def render(assigns) do
+          ~H"""
+          <a hx-get="/users/42?view=card#top">Page</a>
+          <a hx-get={"/api/users/42"}>API</a>
+          <a hx-get="/static/demo.css">Asset</a>
+          <a hx-get="https://example.test">External</a>
+          <a hx-get="">Empty</a>
+          <a hx-get="#top">Anchor</a>
+          <button hx-post="/save">Save</button>
+          <button hx-post={@url}>Dynamic</button>
+          <button hx-post={"/absent" <> @url}>Expression</button>
+          """
+        end
+        def save(_req), do: Nex.empty()
+        defp private(_req), do: Nex.empty()
+      end
+      ''')
+
+    write(src, "pages/users/[id].ex", """
+    defmodule Demo.Pages.Users.Id do
+      def render(_assigns), do: "User"
+      def save(_req), do: Nex.empty()
+    end
+    """)
+
+    api =
+      write(src, "api/users/[id].ex", """
+      defmodule Demo.Api.Users.Id do
+        def get(_req), do: Nex.empty()
+        def patch(_req), do: Nex.empty()
+      end
+      """)
+
+    for file <- ["_app", "_document", "404", "500"] do
+      write(src, "pages/#{file}.ex", "# Reserved page")
+    end
+
+    write(src, "components/valid.ex", ~S'''
+    defmodule Demo.Components.Valid do
+      def card(assigns) do
+        ~H"""
+        <button hx-post="/users/#{@id}/save?q=1#top">Save</button>
+        <button hx-post={"/users/#{Map.get(@user, "id")}/save"}>Save</button>
+        <button hx-patch="/api/users/42">Patch</button>
+        """
+      end
+    end
+    ''')
+
+    assert %{ok: true, issues: [], routes: routes} = check(src)
+
+    assert %{path: "/", file: index, module: "Demo.Pages.Index", actions: ["save"]} in routes.pages
+
+    assert routes.api == [
+             %{
+               path: "/api/users/[id]",
+               file: api,
+               module: "Demo.Api.Users.Id",
+               methods: ["GET", "PATCH"]
+             }
+           ]
+
+    file =
+      write(src, "components/broken.ex", ~S'''
+      defmodule Demo.Components.Broken do
+        def card(assigns) do
+          ~H"""
+          <button hx-post="/users/42/missing?view=card">Broken action</button>
+          <button hx-delete={"/api/users/42"}>Broken method</button>
+          <button hx-put="/api/absent">Broken route</button>
+          <a hx-get="/absent">Broken page</a>
+          <button hx-post={"/users/#{Map.get(@user, "id")}/absent#top"}>Broken interpolation</button>
+          """
+        end
+      end
+      ''')
+
+    assert %{ok: false, issues: issues} = check(src)
+
+    assert Enum.map(issues, &{&1.code, &1.file, &1.line}) ==
+             for(line <- 4..8, do: {:broken_hx_target, file, line})
+
+    assert Enum.at(issues, 0).message =~ "/users/42/missing?view=card"
+    assert Enum.at(issues, 1).message =~ "DELETE support"
+  end
+
+  test "uses route precedence when checking the target HTTP method", %{src: src} do
+    write(src, "api/[id].ex", "defmodule Demo.Api.Id do\n  def get(_req), do: Nex.empty()\nend")
+
+    write(
+      src,
+      "api/fixed.ex",
+      "defmodule Demo.Api.Fixed do\n  def post(_req), do: Nex.empty()\nend"
+    )
+
+    file =
+      write(src, "pages/index.ex", ~S'''
+      defmodule Demo.Pages.Index do
+        def render(_assigns), do: ~S(<a hx-get="/api/fixed">Wrong method</a><a hx-get="/api/42">OK</a>)
+      end
+      ''')
+
+    assert [%{file: ^file, line: 2, code: :broken_hx_target}] = check(src).issues
+  end
+
+  test "rejects duplicate routes, missing render, old mount patterns, and API arity", %{src: src} do
+    id =
+      write(src, "pages/users/[id].ex", """
+      defmodule Demo.Pages.Users.Id do
+        def mount(%{"id" => id} = _params), do: %{id: id}
+      end
+      """)
+
+    slug =
+      write(src, "pages/users/[slug].ex", """
+      defmodule Demo.Pages.Users.Slug do
+        def render(_assigns), do: "User"
+      end
+      """)
+
+    api =
+      write(src, "api/items.ex", ~S'''
+      defmodule Demo.Api.Items do
+        def get, do: Nex.empty()
+        def post(_req, _opts), do: Nex.empty()
+        def delete(_req \\ nil), do: Nex.empty()
+      end
+      ''')
+
+    assert %{ok: false, issues: issues} = check(src)
+
+    assert Enum.map(issues, &{&1.file, &1.line, &1.code}) == [
+             {api, 2, :invalid_api_arity},
+             {api, 3, :invalid_api_arity},
+             {api, 4, :invalid_api_arity},
+             {id, 2, :invalid_mount_signature},
+             {id, nil, :missing_render},
+             {slug, nil, :duplicate_route}
+           ]
+  end
+
+  test "rejects removed modules and legacy returns in handler result positions", %{src: src} do
+    write(src, "pages/index.ex", """
+    defmodule Demo.Pages.Index do
+      alias Nex.{Res, Datastar}
+      def mount(_req), do: {:redirect, "/login"}
+      def render(assigns), do: inspect(assigns)
+      def save(req) do
+        if req.query["id"], do: {:redirect, "/ok", 303}, else: :empty
+      end
+      def refresh(_req), do: {:refresh, "/"}
+      def valid(_req), do: Nex.json(%{kind: :not_found})
+    end
+    """)
+
+    write(src, "api/items.ex", """
+    defmodule Demo.Api.Items do
+      def get(_req), do: Nex.Res.json(%{})
+      def delete(_req) do
+        case :not_found do
+          :not_found -> :not_found
+          _ -> Nex.Datastar
+        end
+      end
+    end
+    """)
+
+    assert %{ok: false, issues: issues} = check(src)
+    assert Enum.count(issues, &(&1.code == :legacy_api_usage)) == 4
+    assert Enum.count(issues, &(&1.code == :legacy_return_value)) == 5
+    assert Enum.all?(issues, &(&1.severity == :error))
+  end
+
+  test "mix nex.check --json reports routes and raises on errors", %{src: src} do
+    previous = Application.fetch_env(:nex_core, :src_path)
+    Application.put_env(:nex_core, :src_path, src)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, path} -> Application.put_env(:nex_core, :src_path, path)
+        :error -> Application.delete_env(:nex_core, :src_path)
+      end
+    end)
+
+    file =
+      write(
+        src,
+        "pages/index.ex",
+        "defmodule NexCore.Pages.Index do\n  def render(_), do: \"OK\"\nend"
+      )
+
+    output = capture_io(fn -> Mix.Tasks.Nex.Check.run(["--json"]) end)
+
+    assert %{"ok" => true, "routes" => %{"pages" => [%{"module" => "NexCore.Pages.Index"}]}} =
+             Jason.decode!(output)
+
+    File.write!(file, "defmodule NexCore.Pages.Index do\nend")
+
+    output =
+      capture_io(fn ->
+        assert_raise Mix.Error, "nex.check found 1 error(s)", fn ->
+          Mix.Tasks.Nex.Check.run(["--json"])
+        end
+      end)
+
+    assert %{"ok" => false, "issues" => [%{"code" => "missing_render"}]} = Jason.decode!(output)
+  end
+
+  defp check(src), do: Nex.Check.run(src_path: src, app_module: Demo)
+
+  defp write(src, relative, code) do
+    path = Path.join(src, relative)
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, code)
+    path
+  end
+end

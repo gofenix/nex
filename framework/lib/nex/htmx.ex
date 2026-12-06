@@ -1,139 +1,81 @@
 defmodule Nex.HTMX do
-  @moduledoc """
-  Pipeline-friendly functions for generating HTMX responses.
+  @moduledoc "Helpers for inspecting HTMX requests and generating HTMX responses."
 
-  These functions allow you to attach HTMX-specific headers (like `HX-Trigger`, `HX-Push-Url`) 
-  to your HEEx templates seamlessly.
-
-  ## Example
-
-      def create_todo(req) do
-        ~H"\""
-        <div id="todo-1">New Todo</div>
-        "\""
-        |> push_url("/todos/1")
-        |> trigger("todo-created", %{id: 1})
-      end
-  """
-
-  alias Nex.Response
-
-  @doc """
-  Pushes a new URL into the browser's history stack.
-  Sets the `HX-Push-Url` header.
-  """
-  @spec push_url(term(), String.t()) :: Response.t()
-  def push_url(html_or_resp, url) do
-    put_header(html_or_resp, "hx-push-url", url)
+  alias Nex.{Req, Response}
+  @doc ~s(Returns whether `HX-Request` is a non-empty string other than `"false"`.)
+  @spec request?(Req.t()) :: boolean()
+  def request?(%Req{} = req) do
+    value = req.headers["hx-request"]
+    is_binary(value) and value != "" and value != "false"
   end
 
-  @doc """
-  Replaces the current URL in the browser's history stack.
-  Sets the `HX-Replace-Url` header.
-  """
-  @spec replace_url(term(), String.t()) :: Response.t()
-  def replace_url(html_or_resp, url) do
-    put_header(html_or_resp, "hx-replace-url", url)
+  @doc ~s(Returns whether `HX-Boosted` is `"true"`.)
+  @spec boosted?(Req.t()) :: boolean()
+  def boosted?(%Req{} = req), do: req.headers["hx-boosted"] == "true"
+
+  for {name, header} <- [
+        target: "hx-target",
+        trigger_name: "hx-trigger-name",
+        trigger_id: "hx-trigger",
+        current_url: "hx-current-url"
+      ] do
+    @doc "Returns the `#{header}` header or `nil`."
+    @spec unquote(name)(Req.t()) :: String.t() | nil
+    def unquote(name)(%Req{headers: headers}), do: headers[unquote(header)]
+  end
+  @doc "Constructs an HTMX-aware redirect. See Nex.redirect/2."
+  defdelegate redirect(url, opts \\ []), to: Nex
+  @doc "Constructs an HTMX-aware refresh. See Nex.refresh/1."
+  defdelegate refresh(opts \\ []), to: Nex
+
+  for {name, header, description} <- [
+        {:push_url, "hx-push-url", "Pushes a URL onto browser history."},
+        {:replace_url, "hx-replace-url", "Replaces the current URL in browser history."},
+        {:retarget, "hx-retarget", "Changes the target element."},
+        {:reswap, "hx-reswap", "Changes the swap method."}
+      ] do
+    @doc description
+    @spec unquote(name)(term(), String.t()) :: Response.t()
+    def unquote(name)(html_or_resp, value),
+      do: put_header(wrap(html_or_resp), unquote(header), value)
   end
 
-  @doc """
-  Triggers a client-side event.
-  Sets the `HX-Trigger` header. Multiple triggers will be merged.
-  """
-  @spec trigger(term(), String.t(), term()) :: Response.t()
-  def trigger(html_or_resp, event_name, detail \\ nil) do
-    merge_trigger(html_or_resp, "hx-trigger", event_name, detail)
+  for {name, header, timing} <- [
+        {:trigger, "hx-trigger", "when the response arrives"},
+        {:trigger_after_swap, "hx-trigger-after-swap", "after the swap"},
+        {:trigger_after_settle, "hx-trigger-after-settle", "after the settle step"}
+      ] do
+    @doc "Adds an event to trigger #{timing}, merging with existing events for that step."
+    @spec unquote(name)(term(), String.t(), term()) :: Response.t()
+    def unquote(name)(html_or_resp, event, detail \\ nil) do
+      response = wrap(html_or_resp)
+      value = if detail, do: %{event => detail}, else: event
+      put_header(response, unquote(header), merge(response.headers[unquote(header)], value))
+    end
   end
-
-  @doc """
-  Triggers a client-side event after the swap step.
-  Sets the `HX-Trigger-After-Swap` header.
-  """
-  @spec trigger_after_swap(term(), String.t(), term()) :: Response.t()
-  def trigger_after_swap(html_or_resp, event_name, detail \\ nil) do
-    merge_trigger(html_or_resp, "hx-trigger-after-swap", event_name, detail)
+  defp wrap(%Response{} = response), do: response
+  defp wrap(html), do: Nex.html(html)
+  defp put_header(response, key, value),
+    do: %{response | headers: Map.put(response.headers, key, value)}
+  defp merge(nil, event) when is_binary(event), do: event
+  defp merge(nil, details) when is_map(details), do: Jason.encode!(details)
+  defp merge(existing, event) when is_binary(existing) and is_binary(event) do
+    case decode_trigger(existing) do
+      {:ok, map} -> Jason.encode!(Map.put(map, event, %{}))
+      :plain -> "#{existing}, #{event}"
+    end
   end
-
-  @doc """
-  Triggers a client-side event after the settle step.
-  Sets the `HX-Trigger-After-Settle` header.
-  """
-  @spec trigger_after_settle(term(), String.t(), term()) :: Response.t()
-  def trigger_after_settle(html_or_resp, event_name, detail \\ nil) do
-    merge_trigger(html_or_resp, "hx-trigger-after-settle", event_name, detail)
+  defp merge(existing, details) when is_binary(existing) and is_map(details) do
+    case decode_trigger(existing) do
+      {:ok, map} -> Jason.encode!(Map.merge(map, details))
+      :plain -> Jason.encode!(Map.put(details, existing, %{}))
+    end
   end
-
-  @doc """
-  Changes the target element of the response.
-  Sets the `HX-Retarget` header.
-  """
-  @spec retarget(term(), String.t()) :: Response.t()
-  def retarget(html_or_resp, selector) do
-    put_header(html_or_resp, "hx-retarget", selector)
+  defp decode_trigger("{" <> _ = existing) do
+    case Jason.decode(existing) do
+      {:ok, _} = decoded -> decoded
+      _ -> :plain
+    end
   end
-
-  @doc """
-  Changes the swap method of the response.
-  Sets the `HX-Reswap` header.
-  """
-  @spec reswap(term(), String.t()) :: Response.t()
-  def reswap(html_or_resp, swap_style) do
-    put_header(html_or_resp, "hx-reswap", swap_style)
-  end
-
-  # --- Internal Helpers ---
-
-  defp wrap(%Response{} = resp), do: resp
-
-  defp wrap(html) do
-    %Response{
-      status: 200,
-      body: html,
-      content_type: "text/html"
-    }
-  end
-
-  defp put_header(html_or_resp, key, value) do
-    resp = wrap(html_or_resp)
-    %Response{resp | headers: Map.put(resp.headers, key, value)}
-  end
-
-  defp merge_trigger(html_or_resp, header_key, event_name, detail) do
-    resp = wrap(html_or_resp)
-    existing_header = Map.get(resp.headers, header_key)
-
-    new_trigger = if detail, do: %{event_name => detail}, else: event_name
-
-    merged =
-      case {existing_header, new_trigger} do
-        {nil, str} when is_binary(str) ->
-          str
-
-        {nil, map} when is_map(map) ->
-          Jason.encode!(map)
-
-        {existing, str} when is_binary(existing) and is_binary(str) ->
-          if String.starts_with?(existing, "{") do
-            # existing is JSON
-            case Jason.decode(existing) do
-              {:ok, map} -> Map.put(map, str, %{}) |> Jason.encode!()
-              _ -> "#{existing}, #{str}"
-            end
-          else
-            "#{existing}, #{str}"
-          end
-
-        {existing, map} when is_binary(existing) and is_map(map) ->
-          if String.starts_with?(existing, "{") do
-            case Jason.decode(existing) do
-              {:ok, existing_map} -> Map.merge(existing_map, map) |> Jason.encode!()
-              _ -> Map.put(map, existing, %{}) |> Jason.encode!()
-            end
-          else
-            Map.put(map, existing, %{}) |> Jason.encode!()
-          end
-      end
-
-    %Response{resp | headers: Map.put(resp.headers, header_key, merged)}
-  end
+  defp decode_trigger(_), do: :plain
 end

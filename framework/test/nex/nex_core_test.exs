@@ -83,6 +83,40 @@ defmodule Nex.CoreTest do
       assert resp.status == 418
       assert resp.body == ""
     end
+
+    test "updates only the status when piped a response" do
+      response = Nex.json(%{ok: true}, headers: %{"x-custom" => "test"})
+      assert Nex.status(response, 201) == %{response | status: 201}
+    end
+  end
+
+  test "empty/0 and empty/1 accept status, content type, and header overrides" do
+    assert Nex.empty() == %Response{status: 200, body: "", content_type: "text/html"}
+
+    assert Nex.empty(status: 204, content_type: "text/plain", headers: %{"x-custom" => "test"}) ==
+             %Response{
+               status: 204,
+               body: "",
+               content_type: "text/plain",
+               headers: %{"x-custom" => "test"}
+             }
+  end
+
+  test "refresh/1 preserves extra headers and sets the optional fallback location" do
+    assert Nex.refresh() == Nex.empty(headers: %{"hx-refresh" => "true"})
+
+    assert Nex.refresh(to: "/other", headers: %{"x-custom" => "test", "hx-refresh" => "false"}) ==
+             Nex.empty(
+               headers: %{"hx-refresh" => "true", "location" => "/other", "x-custom" => "test"}
+             )
+  end
+
+  test "header/3 lowercases keys, stringifies values, and preserves other headers" do
+    response =
+      Nex.text("hi", headers: %{"x-custom" => "test", "x-count" => "old"})
+      |> Nex.header(:"X-Count", 42)
+
+    assert response.headers == %{"x-custom" => "test", "x-count" => "42"}
   end
 
   describe "stream/1" do
@@ -127,8 +161,8 @@ defmodule Nex.CoreTest do
       assert apply(__MODULE__.Components.Card, :render, [%{}])
     end
 
-    test "imports HEEx + helpers for Layouts module" do
-      defmodule __MODULE__.MyLayouts do
+    test "imports HEEx + helpers for the app layout" do
+      defmodule __MODULE__.Pages.App do
         use Nex
 
         def render(assigns) do
@@ -137,19 +171,34 @@ defmodule Nex.CoreTest do
         end
       end
 
-      assert apply(__MODULE__.MyLayouts, :render, [%{}])
+      assert apply(__MODULE__.Pages.App, :render, [%{}])
     end
 
-    test "API modules do not import unnecessary helpers" do
+    test "API modules can use imported helpers without clashing with HTTP verbs" do
       defmodule __MODULE__.Api.Users do
         use Nex
 
         def get(_req) do
-          Nex.json(%{users: []})
+          assigns = %{name: raw("<b>Alice</b>")}
+          ~H"<p>{@name}</p>"
         end
+
+        def post(_req), do: redirect("/users")
+        def put(_req), do: refresh()
+        def patch(req), do: Nex.json(%{htmx: request?(req)})
+        def delete(_req), do: Nex.empty(status: 204)
       end
 
-      assert apply(__MODULE__.Api.Users, :get, [%{}]).content_type == "application/json"
+      api = __MODULE__.Api.Users
+      req = %Nex.Req{headers: %{"hx-request" => "true"}}
+
+      assert api.get(req) |> Phoenix.HTML.Safe.to_iodata() |> IO.iodata_to_binary() ==
+               "<p><b>Alice</b></p>"
+
+      assert api.post(req) == Nex.redirect("/users")
+      assert api.put(req) == Nex.refresh()
+      assert api.patch(req) == Nex.json(%{htmx: true})
+      assert api.delete(req) == Nex.empty(status: 204)
     end
 
     test "default (non-matching) module imports page helpers" do

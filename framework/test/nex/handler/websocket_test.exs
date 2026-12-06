@@ -1,5 +1,6 @@
 defmodule Nex.Handler.WebSocketTest do
-  use ExUnit.Case, async: true
+  # Route discovery uses a shared ETS cache that can be owned by another test.
+  use ExUnit.Case, async: false
   import Plug.Test
   import Plug.Conn
 

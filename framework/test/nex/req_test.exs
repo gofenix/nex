@@ -55,11 +55,11 @@ defmodule Nex.ReqTest do
       assert req.body["name"] == "test"
     end
 
-    test "converts headers list to map" do
+    test "converts headers to a map with lowercase names and preserves values" do
       conn = build_conn(
         req_headers: [
-          {"content-type", "application/json"},
-          {"authorization", "Bearer token"}
+          {"Content-Type", "application/json"},
+          {"AUTHORIZATION", "Bearer token"}
         ]
       )
 

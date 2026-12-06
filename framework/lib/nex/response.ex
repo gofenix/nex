@@ -1,7 +1,5 @@
 defmodule Nex.Response do
-  @moduledoc """
-  Standardized Response object.
-  """
+  @moduledoc "Standardized Response object."
 
   @type status :: non_neg_integer()
   @type headers :: %{optional(String.t()) => String.t()}

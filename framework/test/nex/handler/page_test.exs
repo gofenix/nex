@@ -4,6 +4,7 @@ defmodule Nex.Handler.PageTest do
   use ExUnit.Case, async: false
   import Plug.Test
   import Plug.Conn
+  import ExUnit.CaptureLog
 
   alias Nex.Handler.Page
 
@@ -37,6 +38,7 @@ defmodule Nex.Handler.PageTest do
         Process.exit(Process.whereis(Nex.Store), :kill)
         Process.sleep(10)
       end
+
       Nex.Store.start_link()
       Process.sleep(10)
     end
@@ -87,13 +89,18 @@ defmodule Nex.Handler.PageTest do
       assert result.resp_body =~ "<title>Home</title>"
     end
 
-    test "injects nex script with page_id, csrfToken, pagePath data attributes" do
-      conn = conn(:get, "/")
-      result = Page.handle(conn, :get, [])
+    test "injects an HTMX request listener that sets headers without rewriting the URL" do
+      assert %{status: 200, resp_body: html} = Nex.Handler.handle(conn(:get, "/users/42"))
 
-      assert result.resp_body =~ "document.body.dataset.pageId"
-      assert result.resp_body =~ "document.body.dataset.csrfToken"
-      assert result.resp_body =~ "document.body.dataset.pagePath"
+      assert html =~ "document.body.addEventListener('htmx:configRequest'"
+      assert html =~ "evt.detail.headers['X-Nex-Page-Id'] = document.body.dataset.pageId"
+      assert html =~ "evt.detail.headers['X-CSRF-Token'] = document.body.dataset.csrfToken"
+
+      assert Regex.scan(~r/evt\.detail\.headers\['([^']+)'\]/, html, capture: :all_but_first) ==
+               [["X-Nex-Page-Id"], ["X-CSRF-Token"]]
+
+      refute html =~ "dataset.pagePath"
+      refute html =~ "evt.detail.path"
     end
 
     test "injects csrf meta tag into <head>" do
@@ -103,16 +110,20 @@ defmodule Nex.Handler.PageTest do
       assert result.resp_body =~ ~s(<meta name="csrf-token")
     end
 
-    test "injects csrf hidden input into POST forms" do
-      conn = conn(:get, "/")
-      result = Page.handle(conn, :get, [])
-      assert result.status == 200
-      assert is_binary(result.resp_body)
+    test "injects csrf hidden inputs into mutating forms without changing GET forms" do
+      assert %{status: 200, resp_body: html} = Nex.Handler.handle(conn(:get, "/no_mount"))
+      [_, token] = Regex.run(~r/<meta name="csrf-token" content="([^"]+)"/, html)
+      input = ~s(<input type="hidden" name="_csrf_token" value="#{token}">)
+
+      assert html =~ ~s(<FoRm method="POST">#{input}</FoRm>)
+      assert html =~ ~s(<form hx-delete="/todos">#{input}</form>)
+      assert html =~ ~s(<form method="get"></form>)
+      assert html =~ ~s(<FORM method="post" hx-post="/todos">#{input}#{input}</FORM>)
     end
   end
 
   describe "GET page with mount redirect" do
-    test "{:redirect, path} returns 302 with Location header" do
+    test "Nex.redirect/2 returns 302 with a Location header" do
       conn = conn(:get, "/redirect_test")
       result = Page.handle(conn, :get, ["redirect_test"])
 
@@ -120,7 +131,7 @@ defmodule Nex.Handler.PageTest do
       assert hd(get_resp_header(result, "location")) == "/login"
     end
 
-    test "{:redirect, path, status} returns custom status (301)" do
+    test "Nex.redirect/2 returns a custom status (301)" do
       conn = conn(:get, "/redirect_status")
       result = Page.handle(conn, :get, ["redirect_status"])
 
@@ -129,13 +140,39 @@ defmodule Nex.Handler.PageTest do
     end
   end
 
-  describe "GET page with mount :not_found" do
+  describe "mount/1 request contract" do
+    test "receives the request struct through the page handler and dispatcher" do
+      for handle <- [&Page.handle(&1, :get, &1.path_info), &Nex.Handler.handle/1] do
+        conn =
+          conn(:get, "/users/42?id=query-id&tab=details")
+          |> put_req_header("hx-request", "true")
+          |> put_req_header("cookie", "theme=dark")
+
+        assert %{status: 200, resp_body: html} = handle.(conn)
+        assert html =~ "User 42"
+
+        assert_received {:mounted_request,
+                         %Nex.Req{
+                           query: query,
+                           headers: %{"hx-request" => "true"},
+                           cookies: %{"theme" => "dark"},
+                           method: "GET",
+                           path: "/users/42",
+                           body: nil
+                         }}
+
+        assert query == %{"id" => "42", "tab" => "details"}
+      end
+    end
+  end
+
+  describe "GET page with mount returning Nex.status(404)" do
     test "returns 404 error page" do
       conn = conn(:get, "/not_found")
-      result = Page.handle(conn, :get, ["not_found"])
+      result = Nex.Handler.handle(conn)
 
       assert result.status == 404
-      assert result.resp_body =~ "Not Found"
+      assert result.resp_body =~ "Page Not Found"
     end
   end
 
@@ -160,10 +197,156 @@ defmodule Nex.Handler.PageTest do
 
   # --- POST action tests ---
 
-  defp build_csrf_token do
-    secret = "test_secret_key_base_long_enough_for_phoenix_token_32chars"
-    nonce = :crypto.strong_rand_bytes(16) |> Base.url_encode64(padding: false)
-    Phoenix.Token.sign(secret, "nex.csrf", nonce)
+  defp build_csrf_token, do: Nex.CSRF.generate_token()
+
+  defp response_request(:action, kind) do
+    conn(:post, "/response_action?kind=#{kind}")
+    |> put_req_header("x-csrf-token", build_csrf_token())
+  end
+
+  defp response_request(:api, kind), do: conn(:get, "/api/response?kind=#{kind}")
+
+  describe "shared response pipeline through Nex.Handler" do
+    test "redirects use the same status and headers for mounts, actions, and APIs" do
+      for {kind, path, status, location} <- [
+            {"redirect", "/redirect_test", 302, "/login"},
+            {"permanent", "/redirect_status", 301, "/moved"}
+          ],
+          request <- [
+            conn(:get, path),
+            response_request(:action, kind),
+            response_request(:api, kind)
+          ],
+          hx_request <- [nil, "", "false", "true"] do
+        request =
+          if hx_request, do: put_req_header(request, "hx-request", hx_request), else: request
+
+        result = Nex.Handler.handle(request)
+
+        if hx_request == "true" do
+          assert result.status == 200
+          assert get_resp_header(result, "hx-redirect") == [location]
+          assert get_resp_header(result, "location") == []
+        else
+          assert result.status == status
+          assert get_resp_header(result, "location") == [location]
+          assert get_resp_header(result, "hx-redirect") == []
+        end
+
+        assert result.resp_body == ""
+        assert get_resp_header(result, "hx-trigger") == ["navigating"]
+      end
+    end
+
+    test "refreshes use HX-Refresh or redirect to the explicit or current path" do
+      for entry <- [:action, :api], kind <- ["refresh", "refresh_current"] do
+        request = response_request(entry, kind)
+        standard = Nex.Handler.handle(request)
+        htmx = request |> put_req_header("hx-request", "true") |> Nex.Handler.handle()
+        location = if kind == "refresh", do: "/after", else: request.request_path
+
+        assert %{status: 302, resp_body: ""} = standard
+        assert get_resp_header(standard, "location") == [location]
+        assert get_resp_header(standard, "hx-refresh") == []
+
+        assert %{status: 200, resp_body: ""} = htmx
+        assert get_resp_header(htmx, "hx-refresh") == ["true"]
+        assert get_resp_header(htmx, "location") == []
+
+        if kind == "refresh" do
+          assert get_resp_header(standard, "x-custom") == ["refresh"]
+          assert get_resp_header(htmx, "x-custom") == ["refresh"]
+        end
+      end
+    end
+
+    test "streams emit the same SSE frames from actions and APIs" do
+      expected =
+        "data: hello\n\ndata: {\"user\":\"alice\"}\n\n" <>
+          "event: update\ndata: line 1\ndata: line 2\n\n"
+
+      for entry <- [:action, :api] do
+        result = entry |> response_request("stream") |> Nex.Handler.handle()
+
+        assert %{state: :chunked, status: 200, resp_body: ^expected} = result
+        assert get_resp_header(result, "content-type") == ["text/event-stream; charset=utf-8"]
+        assert get_resp_header(result, "x-stream-id") == ["s1"]
+        refute Process.get(:nex_sse_conn)
+      end
+    end
+
+    test "bare and wrapped HEEx render the same escaped HTML from actions and APIs" do
+      for entry <- [:action, :api], kind <- ["bare_heex", "wrapped_heex"] do
+        result = entry |> response_request(kind) |> Nex.Handler.handle()
+
+        assert %{status: 200, resp_body: "<b>Hello &lt;world&gt;</b>"} = result
+        assert get_resp_header(result, "content-type") == ["text/html; charset=utf-8"]
+      end
+    end
+
+    test "empty responses default to 200 and support status and header pipes" do
+      for entry <- [:action, :api] do
+        empty = entry |> response_request("empty") |> Nex.Handler.handle()
+        assert %{status: 200, resp_body: ""} = empty
+        assert get_resp_header(empty, "content-type") == ["text/html; charset=utf-8"]
+
+        no_content = entry |> response_request("no_content") |> Nex.Handler.handle()
+        assert %{status: 204, resp_body: ""} = no_content
+        assert get_resp_header(no_content, "x-updated") == ["42"]
+      end
+    end
+
+    test "rejects legacy or invalid action and API results with clear diagnostics" do
+      Application.put_env(:nex_core, :env, :dev)
+
+      for kind <- ~w(legacy_redirect legacy_redirect_status legacy_refresh legacy_empty
+                     legacy_not_found legacy_method_not_allowed binary struct) do
+        assert capture_log(fn ->
+                 result = :action |> response_request(kind) |> Nex.Handler.handle()
+                 assert result.status == 500
+                 assert result.resp_body =~ "Page action must return %Nex.Response{}"
+               end) =~ "Page action must return %Nex.Response{} or rendered HEEx"
+
+        assert capture_log(fn ->
+                 result = :api |> response_request(kind) |> Nex.Handler.handle()
+                 assert result.status == 500
+                 assert %{"details" => %{"hint" => hint}} = Jason.decode!(result.resp_body)
+                 assert hint =~ "Return %Nex.Response{}"
+                 assert hint =~ ~s(~H"...")
+               end) =~ "Your API handler returned an invalid response type"
+      end
+    end
+
+    test "mount rejects legacy values and structs, including bare HEEx" do
+      for kind <- ~w(legacy_redirect legacy_redirect_status legacy_refresh legacy_empty
+                     legacy_not_found bare_heex struct) do
+        request = conn(:get, "/invalid_mount?kind=#{kind}")
+
+        assert capture_log(fn ->
+                 assert %{status: 500} = Nex.Handler.handle(request)
+               end) =~ "mount/1 must return an assigns map or %Nex.Response{}"
+      end
+    end
+  end
+
+  for method <- [:post, :put, :patch] do
+    test "#{method} action keeps parsed body params out of req.query" do
+      method = unquote(method)
+      body = %{"id" => "body-id", "tab" => "body-tab", "name" => "Alice"}
+
+      conn =
+        conn(method, "/users/42/save?id=query-id&tab=details", body)
+        |> put_req_header("x-csrf-token", build_csrf_token())
+
+      assert conn.params["name"] == "Alice"
+
+      assert %{status: 200, resp_body: response} = Page.handle(conn, method, conn.path_info)
+
+      assert Jason.decode!(response) == %{
+               "query" => %{"id" => "42", "tab" => "details"},
+               "body" => body
+             }
+    end
   end
 
   describe "POST actions via full handler" do
@@ -180,7 +363,7 @@ defmodule Nex.Handler.PageTest do
       assert result.resp_body == "<p>incremented</p>"
     end
 
-    test "action returning :empty returns 200 with empty body" do
+    test "action returning Nex.empty() returns 200 with an empty body" do
       token = build_csrf_token()
 
       conn =
@@ -193,12 +376,13 @@ defmodule Nex.Handler.PageTest do
       assert result.resp_body == ""
     end
 
-    test "action returning {:redirect, to} sets hx-redirect header" do
+    test "Nex.redirect/2 sets an HX-Redirect header for HTMX" do
       token = build_csrf_token()
 
       conn =
         conn(:post, "/redirect_action", %{"_csrf_token" => token})
         |> put_req_header("referer", "/")
+        |> put_req_header("hx-request", "true")
 
       result = Page.handle(conn, :post, ["redirect_action"])
 
@@ -206,12 +390,13 @@ defmodule Nex.Handler.PageTest do
       assert hd(get_resp_header(result, "hx-redirect")) == "/home"
     end
 
-    test "action returning {:refresh, _} sets hx-refresh header" do
+    test "Nex.refresh/1 sets an HX-Refresh header for HTMX" do
       token = build_csrf_token()
 
       conn =
         conn(:post, "/refresh_action", %{"_csrf_token" => token})
         |> put_req_header("referer", "/")
+        |> put_req_header("hx-request", "true")
 
       result = Page.handle(conn, :post, ["refresh_action"])
 
@@ -289,25 +474,75 @@ defmodule Nex.Handler.PageTest do
     end
   end
 
-  describe "referer_path parsing" do
-    test "action works when referer is root /" do
-      token = build_csrf_token()
+  describe "explicit action routing" do
+    test "a nested page referer cannot dispatch a single-segment action to that page" do
+      request =
+        conn(:post, "/save", %{"_csrf_token" => build_csrf_token()})
+        |> put_req_header("referer", "http://localhost:4000/users/42")
 
-      conn =
-        conn(:post, "/empty_action", %{"_csrf_token" => token})
-        |> put_req_header("referer", "http://localhost:4000/")
-
-      result = Page.handle(conn, :post, ["empty_action"])
-      assert result.status == 200
+      assert %{status: 404, resp_body: html} = Nex.Handler.handle(request)
+      assert html =~ "Action Not Found"
     end
 
-    test "action works with no referer header (falls back to Index)" do
+    test "a nested page referer does not hide an existing index action" do
+      request =
+        conn(:post, "/empty_action", %{"_csrf_token" => build_csrf_token()})
+        |> put_req_header("referer", "http://localhost:4000/users/42")
+
+      assert %{status: 200, resp_body: ""} = Nex.Handler.handle(request)
+    end
+
+    test "HTMX, standard forms, and direct handler calls all preserve the explicit path parameter" do
+      path = "/users/42/save"
       token = build_csrf_token()
+      router_opts = Nex.Router.init([])
 
-      conn = conn(:post, "/empty_action", %{"_csrf_token" => token})
+      htmx =
+        conn(:post, path, "name=Alice")
+        |> put_req_header("content-type", "application/x-www-form-urlencoded")
+        |> put_req_header("hx-request", "true")
+        |> put_req_header("referer", "http://localhost:4000/users/99")
+        |> put_req_header("x-csrf-token", token)
 
-      result = Page.handle(conn, :post, ["empty_action"])
-      assert result.status == 200
+      form =
+        conn(:post, path, URI.encode_query(%{"_csrf_token" => token, "name" => "Alice"}))
+        |> put_req_header("content-type", "application/x-www-form-urlencoded")
+
+      direct = conn(:post, path, %{"_csrf_token" => token, "name" => "Alice"})
+
+      for {request, handle} <- [
+            {htmx, &Nex.Router.call(&1, router_opts)},
+            {form, &Nex.Router.call(&1, router_opts)},
+            {direct, &Nex.Handler.handle/1}
+          ] do
+        assert %{status: 200, resp_body: response} = handle.(request)
+
+        assert %{"query" => %{"id" => "42"}, "body" => %{"name" => "Alice"}} =
+                 Jason.decode!(response)
+      end
+    end
+
+    test "missing actions on an existing page use the shared 404 response formats" do
+      for action <- ["increment", "unknown_wp3_action_#{System.unique_integer([:positive])}"] do
+        request = conn(:post, "/users/42/#{action}", %{"_csrf_token" => build_csrf_token()})
+        message = "Action Not Found: #{action}"
+
+        htmx = request |> put_req_header("hx-request", "true") |> Nex.Handler.handle()
+        assert %{status: 404, resp_body: "<div" <> _} = htmx
+        assert ["text/html" <> _] = get_resp_header(htmx, "content-type")
+        assert htmx.resp_body =~ message
+        refute htmx.resp_body =~ "<!DOCTYPE"
+
+        json = request |> put_req_header("accept", "application/json") |> Nex.Handler.handle()
+        assert %{status: 404} = json
+        assert ["application/json" <> _] = get_resp_header(json, "content-type")
+        assert Jason.decode!(json.resp_body) == %{"error" => message}
+
+        browser = request |> put_req_header("accept", "text/html") |> Nex.Handler.handle()
+        assert %{status: 404, resp_body: "<!DOCTYPE html>" <> _} = browser
+        assert ["text/html" <> _] = get_resp_header(browser, "content-type")
+        assert browser.resp_body =~ message
+      end
     end
   end
 end

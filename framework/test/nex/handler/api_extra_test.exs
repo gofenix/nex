@@ -73,12 +73,48 @@ defmodule Nex.Handler.ApiExtraTest do
     assert hd(get_resp_header(result, "content-type")) =~ "application/json"
   end
 
+  test "defers a missing page ID and preserves a supplied one" do
+    conn = conn(:get, "/api/health")
+    assert %{status: 200} = Api.handle(conn, :get, conn.path_info)
+    refute is_binary(Process.get(:nex_page_id))
+
+    assert Nex.Store.put(:key, :value) == :value
+    first_id = Nex.Store.get_page_id()
+    assert byte_size(first_id) == 32
+    assert Nex.Store.get(:key) == :value
+
+    assert %{status: 200} = Api.handle(conn, :get, conn.path_info)
+    refute Nex.Store.get_page_id() == first_id
+    assert Nex.Store.get(:key) == nil
+
+    conn = put_req_header(conn, "x-nex-page-id", first_id)
+    assert %{status: 200} = Api.handle(conn, :get, conn.path_info)
+    assert Nex.Store.get(:key) == :value
+  end
+
   test "POST /api/health returns 201 JSON" do
     conn = conn(:post, "/api/health")
     result = Api.handle(conn, :post, ["api", "health"])
 
     assert result.status == 201
     assert Jason.decode!(result.resp_body) == %{"created" => true}
+  end
+
+  for method <- [:post, :put, :patch] do
+    test "#{method} handler keeps parsed body params out of req.query" do
+      method = unquote(method)
+      body = %{"id" => "body-id", "tab" => "body-tab", "name" => "Alice"}
+      conn = conn(method, "/api/users/42?id=query-id&tab=details", body)
+
+      assert conn.params["name"] == "Alice"
+
+      assert %{status: 200, resp_body: response} = Api.handle(conn, method, conn.path_info)
+
+      assert Jason.decode!(response) == %{
+               "query" => %{"id" => "42", "tab" => "details"},
+               "body" => body
+             }
+    end
   end
 
   test "returns 404 JSON for unknown API path" do

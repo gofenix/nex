@@ -63,17 +63,17 @@ defmodule Nex.SessionCleanerTest do
 
       # Insert an expired session entry directly into ETS
       past = System.system_time(:millisecond) - 1_000_000
-      :ets.insert(:nex_session_store, {{"expired_sess", :key}, "value", past})
+      :ets.insert(:nex_session_store, {"expired_sess", %{key: "value"}, past})
 
       # Insert a non-expired session entry
       future = System.system_time(:millisecond) + 1_000_000
-      :ets.insert(:nex_session_store, {{"fresh_sess", :key}, "value", future})
+      :ets.insert(:nex_session_store, {"fresh_sess", %{key: "value"}, future})
 
       send(Nex.SessionCleaner, :cleanup)
       Process.sleep(100)
 
-      assert :ets.lookup(:nex_session_store, {"expired_sess", :key}) == []
-      assert :ets.lookup(:nex_session_store, {"fresh_sess", :key}) != []
+      assert :ets.lookup(:nex_session_store, "expired_sess") == []
+      assert :ets.lookup(:nex_session_store, "fresh_sess") != []
     end
 
     test "handles missing session table gracefully" do

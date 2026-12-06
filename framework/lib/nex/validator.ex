@@ -1,245 +1,78 @@
 defmodule Nex.Validator do
-  @moduledoc """
-  Params validation for Nex applications.
+  @moduledoc "Validates request parameters against per-field rules."
 
-  ## Usage
-
-      defmodule MyApp.Pages.Users do
-        use Nex
-
-        def create(params) do
-          case validate(params, %{
-            "name" => [:required, :string],
-            "email" => [:required, :string, :email],
-            "age" => [:number, min: 18]
-          }) do
-            {:ok, valid_params} ->
-              # Create user
-            {:error, errors} ->
-              Nex.json(%{errors: errors}, status: 422)
-          end
-        end
-      end
-
-  ## Validators
-
-  - `:required` - Field must be present and not empty
-  - `:string` - Must be a string
-  - `:number` - Must be a number
-  - `:boolean` - Must be true or false
-  - `:email` - Must be a valid email format
-  - `:url` - Must be a valid URL
-  - `:min` - Minimum length/value (requires :string or :number)
-  - `:max` - Maximum length/value (requires :string or :number)
-  - `:format` - Regex pattern match
-  - `:in` - Must be in list of allowed values
-
-  ## Custom Validators
-
-      def my_validator(value, _opts) do
-        if valid?(value) do
-          :ok
-        else
-          {:error, "must be valid"}
-        end
-      end
-
-      validate(params, %{"field" => [:required, {&my_validator/2, [arg1: "value"]}]})
-  """
-
+  @formats %{
+    email: {~r/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "must be a valid email"},
+    url: {~r/^https?:\/\/.+/, "must be a valid URL"}
+  }
   @type validation_error :: {String.t(), String.t()}
   @type validation_result :: {:ok, map()} | {:error, [validation_error()]}
-
-  @doc """
-  Validates params against a schema.
-
-  ## Arguments
-
-    * `params` - Map of parameters to validate
-    * `schema` - Map of field names to validator rules
-
-  ## Returns
-
-    * `{:ok, validated_params}` - Validation passed
-    * `{:error, errors}` - Validation failed
-
-  ## Examples
-
-      validate(%{"name" => "John"}, %{
-        "name" => [:required, :string]
-      })
-      # => {:ok, %{"name" => "John"}}
-
-      validate(%{}, %{
-        "name" => [:required, :string]
-      })
-      # => {:error, [{"name", "is required"}]}
-  """
+  @doc "Validates params against a schema and returns all field errors."
   @spec validate(map(), map()) :: validation_result()
   def validate(params, schema) when is_map(params) and is_map(schema) do
     errors =
-      schema
-      |> Enum.flat_map(fn {field, rules} ->
-        validate_field(field, Map.get(params, field), rules)
-      end)
-
-    if errors == [] do
-      {:ok, params}
-    else
-      {:error, errors}
-    end
+      for {field, rules} <- schema,
+          rule <- rules,
+          {:error, message} <- [error(rule, Map.get(params, field))],
+          do: {field, message}
+    if errors == [], do: {:ok, params}, else: {:error, errors}
   end
 
-  @doc """
-  Same as `validate/2` but raises on validation error.
-  """
+  @doc "Returns validated params or raises on validation failure."
   @spec validate!(map(), map()) :: map()
   def validate!(params, schema) do
     case validate(params, schema) do
-      {:ok, valid_params} -> valid_params
+      {:ok, valid} -> valid
       {:error, errors} -> raise ArgumentError, inspect(errors)
     end
   end
+  defp error({:required, _}, value), do: error(:required, value)
+  defp error(:required, value), do: reject(value not in [nil, ""], "is required")
+  defp error(:string, value), do: reject(is_nil(value) or is_binary(value), "must be a string")
+  defp error(:number, value), do: reject(is_nil(value) or is_number(value), "must be a number")
+  defp error(:boolean, value), do: reject(is_nil(value) or is_boolean(value), "must be a boolean")
 
-  defp validate_field(field, value, rules) do
-    rules
-    |> Enum.flat_map(fn
-      {:required, _opts} ->
-        validate_required(field, value)
-
-      :required ->
-        validate_required(field, value)
-
-      :string ->
-        validate_type(field, value, &is_binary/1, "must be a string")
-
-      :number ->
-        validate_type(field, value, &is_number/1, "must be a number")
-
-      :boolean ->
-        validate_type(field, value, &is_boolean/1, "must be a boolean")
-
-      :email ->
-        validate_format(field, value, ~r/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "must be a valid email")
-
-      :url ->
-        validate_format(field, value, ~r/^https?:\/\/.+/, "must be a valid URL")
-
-      {:min, min} when is_number(min) ->
-        validate_min(field, value, min)
-
-      {:max, max} when is_number(max) ->
-        validate_max(field, value, max)
-
-      {:format, pattern} when is_binary(pattern) ->
-        validate_format(field, value, Regex.compile!(pattern), "must match format")
-
-      {:format, pattern} ->
-        validate_format(field, value, pattern, "must match format")
-
-      {:in, values} when is_list(values) ->
-        validate_in(field, value, values)
-
-      {custom, opts} when is_function(custom, 2) ->
-        validate_custom(field, value, custom, opts)
-
-      {custom, _opts} when is_function(custom, 1) ->
-        validate_custom(field, value, custom, [])
-
-      other ->
-        [{field, "unknown validator: #{inspect(other)}"}]
-    end)
+  for {rule, {pattern, message}} <- @formats do
+    defp error(unquote(rule), value),
+      do: format_error(value, unquote(Macro.escape(pattern)), unquote(message))
   end
-
-  defp validate_required(field, nil), do: [{field, "is required"}]
-  defp validate_required(field, ""), do: [{field, "is required"}]
-  defp validate_required(_field, _value), do: []
-
-  defp validate_type(_field, nil, _type_check, _msg), do: []
-
-  defp validate_type(field, value, type_check, msg) do
-    if type_check.(value) do
-      []
-    else
-      [{field, msg}]
+  defp error({:format, pattern}, value) when is_binary(pattern),
+    do: error({:format, Regex.compile!(pattern)}, value)
+  defp error({:format, pattern}, value), do: format_error(value, pattern, "must match format")
+  defp error({rule, bound}, value) when rule in [:min, :max] and is_number(bound) do
+    case value do
+      n when is_number(n) -> bounds(rule, n, bound, "")
+      s when is_binary(s) -> bounds(rule, String.length(s), bound, " characters")
+      _ -> nil
     end
   end
-
-  defp validate_format(_field, nil, _pattern, _msg), do: []
-
-  defp validate_format(field, value, pattern, msg) do
-    case Regex.run(pattern, to_string(value)) do
-      nil -> [{field, msg}]
-      _ -> []
-    end
+  defp error({:in, values}, value) when is_list(values) do
+    if value != nil and value not in values,
+      do: {:error, "must be one of: #{Enum.join(values, ", ")}"}
   end
-
-  defp validate_min(_field, nil, _min), do: []
-
-  defp validate_min(field, value, min) when is_number(value) do
-    if value >= min do
-      []
-    else
-      [{field, "must be at least #{min}"}]
-    end
-  end
-
-  defp validate_min(field, value, min) when is_binary(value) do
-    if String.length(value) >= min do
-      []
-    else
-      [{field, "must be at least #{min} characters"}]
-    end
-  end
-
-  defp validate_min(_field, _value, _min), do: []
-
-  defp validate_max(_field, nil, _max), do: []
-
-  defp validate_max(field, value, max) when is_number(value) do
-    if value <= max do
-      []
-    else
-      [{field, "must be at most #{max}"}]
-    end
-  end
-
-  defp validate_max(field, value, max) when is_binary(value) do
-    if String.length(value) <= max do
-      []
-    else
-      [{field, "must be at most #{max} characters"}]
-    end
-  end
-
-  defp validate_max(_field, _value, _max), do: []
-
-  defp validate_in(_field, nil, _values), do: []
-
-  defp validate_in(field, value, values) do
-    if value in values do
-      []
-    else
-      [{field, "must be one of: #{Enum.join(values, ", ")}"}]
-    end
-  end
-
-  defp validate_custom(_field, nil, _validator, _opts), do: []
-
-  defp validate_custom(field, value, validator, opts) do
-    result =
-      if Function.info(validator, :arity) == {:arity, 1} do
-        validator.(value)
-      else
-        validator.(value, opts)
-      end
-
+  defp error({fun, opts}, value) when is_function(fun, 2),
+    do: custom_error(value, fn -> fun.(value, opts) end)
+  defp error({fun, _}, value) when is_function(fun, 1),
+    do: custom_error(value, fn -> fun.(value) end)
+  defp error(rule, _), do: {:error, "unknown validator: #{inspect(rule)}"}
+  defp reject(true, _message), do: nil
+  defp reject(false, message), do: {:error, message}
+  defp bounds(:min, value, min, suffix),
+    do: reject(value >= min, "must be at least #{min}#{suffix}")
+  defp bounds(:max, value, max, suffix),
+    do: reject(value <= max, "must be at most #{max}#{suffix}")
+  defp format_error(nil, _pattern, _message), do: nil
+  defp format_error(value, pattern, message),
+    do: reject(Regex.run(pattern, to_string(value)) != nil, message)
+  defp custom_error(nil, _validate), do: nil
+  defp custom_error(_value, validate), do: custom_result(validate.())
+  defp custom_result(result) do
     case result do
-      :ok -> []
-      {:ok, _} -> []
-      {:error, msg} -> [{field, msg}]
-      msg when is_binary(msg) -> [{field, msg}]
-      _ -> [{field, "is invalid"}]
+      :ok -> nil
+      {:ok, _} -> nil
+      {:error, _} = error -> error
+      message when is_binary(message) -> {:error, message}
+      _ -> {:error, "is invalid"}
     end
   end
 end

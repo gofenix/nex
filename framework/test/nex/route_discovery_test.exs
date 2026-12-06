@@ -221,7 +221,7 @@ defmodule Nex.RouteDiscoveryTest do
   end
 
   describe "get_routes/2" do
-    test "caches routes in ETS" do
+    test "caches discovered routes" do
       tmp_dir = "/tmp/nex_test_cache_#{:rand.uniform(10000)}"
       File.mkdir_p("#{tmp_dir}/pages")
       File.write!("#{tmp_dir}/pages/index.ex", "")
@@ -270,7 +270,7 @@ defmodule Nex.RouteDiscoveryTest do
     end
   end
 
-  describe "resolve/2,3" do
+  describe "resolve/2" do
     test "resolve returns error for unknown path" do
       Application.put_env(:nex_core, :src_path, "nonexistent_src_xyz")
 
@@ -285,47 +285,73 @@ defmodule Nex.RouteDiscoveryTest do
       assert result == :error or match?({:ok, _, _}, result)
     end
 
-    test "single-segment actions resolve to the current page before the index page" do
-      with_tmp_src_path(fn tmp_dir ->
-        File.mkdir_p!(Path.join(tmp_dir, "pages/users"))
-        File.write!(Path.join(tmp_dir, "pages/index.ex"), "")
-        File.write!(Path.join(tmp_dir, "pages/users/[id].ex"), "")
-
-        Application.put_env(:nex_core, :src_path, tmp_dir)
-        Application.put_env(:nex_core, :app_module, "RouteDiscoveryActionScope")
-        RouteDiscovery.clear_cache()
-
-        result = RouteDiscovery.resolve(:action, ["save"], ["users", "123"])
-        assert result == {:ok, RouteDiscoveryActionScope.Pages.Users.Id, "save", %{}}
-      end)
-    end
-
-    test "single-segment actions still resolve to Pages.Index when there is no referer page" do
+    test "resolves a newly loaded module and drops removed routes after invalidation" do
       with_tmp_src_path(fn tmp_dir ->
         File.mkdir_p!(Path.join(tmp_dir, "pages"))
-        File.write!(Path.join(tmp_dir, "pages/index.ex"), "")
-
+        file = Path.join(tmp_dir, "pages/about.ex")
+        File.write!(file, "")
         Application.put_env(:nex_core, :src_path, tmp_dir)
-        Application.put_env(:nex_core, :app_module, "RouteDiscoveryActionScope")
-        RouteDiscovery.clear_cache()
+        Application.put_env(:nex_core, :app_module, "LazyRouteTestApp")
 
-        result = RouteDiscovery.resolve(:action, ["save"], [])
-        assert result == {:ok, RouteDiscoveryActionScope.Pages.Index, "save", %{}}
+        assert RouteDiscovery.resolve(:pages, ["about"]) == :error
+
+        defmodule Elixir.LazyRouteTestApp.Pages.About do
+          def render(_assigns), do: "About"
+        end
+
+        assert RouteDiscovery.resolve(:pages, ["about"]) ==
+                 {:ok, LazyRouteTestApp.Pages.About, %{}}
+
+        File.rm!(file)
+        assert {:ok, _, _} = RouteDiscovery.resolve(:pages, ["about"])
+        RouteDiscovery.clear_cache()
+        assert RouteDiscovery.resolve(:pages, ["about"]) == :error
       end)
     end
 
-    test "single-segment actions return error when the current page does not define them" do
+    test "single-segment actions resolve only to Pages.Index" do
       with_tmp_src_path(fn tmp_dir ->
         File.mkdir_p!(Path.join(tmp_dir, "pages/users"))
         File.write!(Path.join(tmp_dir, "pages/index.ex"), "")
         File.write!(Path.join(tmp_dir, "pages/users/[id].ex"), "")
 
         Application.put_env(:nex_core, :src_path, tmp_dir)
-        Application.put_env(:nex_core, :app_module, "RouteDiscoveryMissingAction")
+        Application.put_env(:nex_core, :app_module, "RouteDiscoveryActionScope")
         RouteDiscovery.clear_cache()
 
-        result = RouteDiscovery.resolve(:action, ["save"], ["users", "123"])
-        assert result == :error
+        assert RouteDiscovery.resolve(:action, ["save"]) ==
+                 {:ok, RouteDiscoveryActionScope.Pages.Index, "save", %{}}
+
+        assert RouteDiscovery.resolve(:action, ["show"]) == :error
+      end)
+    end
+
+    test "root action resolves to Pages.Index.index" do
+      Application.put_env(:nex_core, :app_module, "RouteDiscoveryActionScope")
+
+      assert RouteDiscovery.resolve(:action, []) ==
+               {:ok, RouteDiscoveryActionScope.Pages.Index, "index", %{}}
+    end
+
+    test "root and single-segment actions return error when Pages.Index does not exist" do
+      Application.put_env(:nex_core, :app_module, "RouteDiscoveryWithoutIndex")
+
+      assert RouteDiscovery.resolve(:action, []) == :error
+      assert RouteDiscovery.resolve(:action, ["save"]) == :error
+    end
+
+    test "explicit actions preserve every dynamic page parameter" do
+      with_tmp_src_path(fn tmp_dir ->
+        File.mkdir_p!(Path.join(tmp_dir, "pages/users/[id]/posts"))
+        File.write!(Path.join(tmp_dir, "pages/users/[id]/posts/[slug].ex"), "")
+
+        Application.put_env(:nex_core, :src_path, tmp_dir)
+        Application.put_env(:nex_core, :app_module, "RouteDiscoveryActionScope")
+        RouteDiscovery.clear_cache()
+
+        assert RouteDiscovery.resolve(:action, ["users", "42", "posts", "welcome", "save"]) ==
+                 {:ok, RouteDiscoveryActionScope.Pages.Users.Id.Posts.Slug, "save",
+                  %{"id" => "42", "slug" => "welcome"}}
       end)
     end
   end
@@ -351,12 +377,9 @@ end
 
 defmodule RouteDiscoveryActionScope.Pages.Users.Id do
   def save(_req), do: :user
-end
-
-defmodule RouteDiscoveryMissingAction.Pages.Index do
-  def save(_req), do: :index
-end
-
-defmodule RouteDiscoveryMissingAction.Pages.Users.Id do
   def show(_req), do: :user
+end
+
+defmodule RouteDiscoveryActionScope.Pages.Users.Id.Posts.Slug do
+  def save(_req), do: :post
 end

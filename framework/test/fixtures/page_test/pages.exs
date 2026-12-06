@@ -1,41 +1,50 @@
+Code.require_file("src/api/response.ex", __DIR__)
+Code.require_file("src/pages/invalid_mount.ex", __DIR__)
+Code.require_file("src/pages/users/[id].ex", __DIR__)
+Code.require_file("src/api/users/[id].ex", __DIR__)
+
 defmodule PageTestApp.Pages.Index do
   use Nex
 
-  def mount(_params), do: %{title: "Home"}
+  def mount(_req), do: %{title: "Home"}
   def render(assigns), do: {:safe, "<h1>#{assigns.title}</h1>"}
 
   def increment(_req) do
     Nex.html("<p>incremented</p>")
   end
 
-  def redirect_action(_req), do: {:redirect, "/home"}
+  def redirect_action(_req), do: Nex.redirect("/home")
 
-  def refresh_action(_req), do: {:refresh, true}
+  def refresh_action(_req), do: Nex.refresh()
 
-  def empty_action(_req), do: :empty
+  def empty_action(_req), do: Nex.empty()
 
   def json_action(_req), do: Nex.json(%{ok: true})
+
+  def response_action(req), do: PageTestApp.Api.Response.get(req)
 end
 
 defmodule PageTestApp.Pages.RedirectTest do
   use Nex
 
-  def mount(_params), do: {:redirect, "/login"}
-  def render(assigns), do: "should not see this"
+  def mount(_req), do: Nex.redirect("/login", headers: %{"HX-Trigger" => "navigating"})
+  def render(_assigns), do: "should not see this"
 end
 
 defmodule PageTestApp.Pages.RedirectStatus do
   use Nex
 
-  def mount(_params), do: {:redirect, "/moved", 301}
-  def render(assigns), do: "should not see this"
+  def mount(_req),
+    do: Nex.redirect("/moved", status: 301, headers: %{"HX-Trigger" => "navigating"})
+
+  def render(_assigns), do: "should not see this"
 end
 
 defmodule PageTestApp.Pages.NotFound do
   use Nex
 
-  def mount(_params), do: :not_found
-  def render(assigns), do: "should not see this"
+  def mount(_req), do: Nex.status(404)
+  def render(_assigns), do: "should not see this"
 end
 
 defmodule PageTestApp.Pages.NoMount do
@@ -44,25 +53,33 @@ defmodule PageTestApp.Pages.NoMount do
 
   def render(assigns) do
     assigns = Map.put_new(assigns, :name, "world")
-    {:safe, "<p>Hello #{assigns.name}</p>"}
+
+    {:safe,
+     """
+     <p>Hello #{assigns.name}</p>
+     <FoRm method="POST"></FoRm>
+     <form hx-delete="/todos"></form>
+     <form method="get"></form>
+     <FORM method="post" hx-post="/todos"></FORM>
+     """}
   end
 end
 
 defmodule PageTestApp.Pages.Action do
   use Nex
 
-  def mount(_params), do: %{count: 0}
+  def mount(_req), do: %{count: 0}
   def render(assigns), do: "Count: #{assigns.count}"
 
   def increment(_req) do
     Nex.html("<p>incremented</p>")
   end
 
-  def redirect_action(_req), do: {:redirect, "/home"}
+  def redirect_action(_req), do: Nex.redirect("/home")
 
-  def refresh_action(_req), do: {:refresh, true}
+  def refresh_action(_req), do: Nex.refresh()
 
-  def empty_action(_req), do: :empty
+  def empty_action(_req), do: Nex.empty()
 
   def json_action(_req), do: Nex.json(%{ok: true})
 end

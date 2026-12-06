@@ -101,6 +101,20 @@ defmodule Nex.StoreTest do
     end
   end
 
+  test "concurrent writes to different keys in one page preserve all values", %{page_id: page_id} do
+    results =
+      1..32
+      |> Task.async_stream(fn key ->
+        Nex.Store.set_page_id(page_id)
+        Nex.Store.put(key, key)
+      end)
+      |> Enum.to_list()
+
+    assert results == Enum.map(1..32, &{:ok, &1})
+    assert [{^page_id, data, _}] = :ets.lookup(:nex_store, page_id)
+    assert data == Map.new(1..32, &{&1, &1})
+  end
+
   describe "update/3" do
     test "updates value using function" do
       Nex.Store.put(:count, 5)
@@ -186,12 +200,16 @@ defmodule Nex.StoreTest do
       Nex.Store.set_page_id(page_id)
       Nex.Store.put(:my_key, :my_value)
 
-      # Simulate expiry by writing a record with past expiration directly
+      expired_page = "expired_#{page_id}"
       past = System.system_time(:millisecond) - 1_000_000
-      :ets.insert(:nex_store, {{page_id, :expired_key}, :stale_value, past})
+      :ets.insert(:nex_store, {expired_page, %{expired_key: :stale_value}, past})
 
+      Nex.Store.set_page_id(expired_page)
+      assert :ets.lookup(:nex_store, expired_page) != []
       assert Nex.Store.get(:expired_key, :default) == :default
-      # Non-expired value still works
+      assert :ets.lookup(:nex_store, expired_page) == []
+
+      Nex.Store.set_page_id(page_id)
       assert Nex.Store.get(:my_key, :default) == :my_value
     end
 

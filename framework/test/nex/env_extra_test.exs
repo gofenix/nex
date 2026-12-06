@@ -30,7 +30,7 @@ defmodule Nex.EnvExtraTest do
 
   describe "detect_project_root/1 more cases" do
     test "progname as charlist works" do
-      progname = '/usr/bin/my_app'
+      progname = ~c"/usr/bin/my_app"
       result = Env.detect_project_root(mix_project_path: nil, progname: progname)
       assert String.ends_with?(result, Path.join(["usr", "bin"]))
     end

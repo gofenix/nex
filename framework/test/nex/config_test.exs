@@ -4,23 +4,69 @@ defmodule Nex.ConfigTest do
   alias Nex.Config
 
   setup do
-    original_app = Application.get_env(:nex_core, :app_module)
-    original_src = Application.get_env(:nex_core, :src_path)
-    original_env = Application.get_env(:nex_core, :env)
-    original_error = Application.get_env(:nex_core, :error_page_module)
+    keys = [:app_module, :src_path, :env, :priv_dir, :plugs, :rate_limit, :error_page_module]
+    original = Map.new(keys, &{&1, Application.fetch_env(:nex_core, &1)})
 
     on_exit(fn ->
-      restore_env(:app_module, original_app)
-      restore_env(:src_path, original_src)
-      restore_env(:env, original_env)
-      restore_env(:error_page_module, original_error)
+      Enum.each(original, fn
+        {key, :error} -> Application.delete_env(:nex_core, key)
+        {key, {:ok, value}} -> Application.put_env(:nex_core, key, value)
+      end)
     end)
 
     :ok
   end
 
-  defp restore_env(key, nil), do: Application.delete_env(:nex_core, key)
-  defp restore_env(key, val), do: Application.put_env(:nex_core, key, val)
+  describe "configure/1" do
+    test "sets every supported option and preserves options not supplied" do
+      assert :ok =
+               Config.configure(
+                 app_module: ExampleApp,
+                 src_path: "custom_src",
+                 priv_dir: "custom_priv",
+                 env: :dev,
+                 plugs: [ExampleApp.Auth],
+                 rate_limit: [max: 42],
+                 error_page_module: ExampleApp.ErrorPage
+               )
+
+      assert Config.app_module() == "ExampleApp"
+      assert Config.src_path() == "custom_src"
+      assert Config.priv_dir() == "custom_priv"
+      assert Config.dev?()
+      assert Config.plugs() == [ExampleApp.Auth]
+      assert Config.rate_limit() == [max: 42]
+      assert Config.error_page_module() == ExampleApp.ErrorPage
+
+      assert :ok = Config.configure(plugs: [])
+      assert Config.plugs() == []
+      assert Config.rate_limit() == [max: 42]
+    end
+
+    test "rejects unknown options without applying any changes" do
+      Config.configure(plugs: [])
+
+      assert_raise ArgumentError, ~r/unknown Nex configuration keys: \[:plug\]/, fn ->
+        Config.configure(plugs: [ExampleApp.Auth], plug: ExampleApp.Other)
+      end
+
+      assert Config.plugs() == []
+    end
+
+    test "rejects arguments that are not keyword lists" do
+      assert_raise ArgumentError, ~r/expected Nex options as a keyword list/, fn ->
+        Config.configure([:plugs])
+      end
+    end
+  end
+
+  test "optional settings have empty defaults" do
+    Enum.each([:priv_dir, :plugs, :rate_limit], &Application.delete_env(:nex_core, &1))
+
+    assert Config.priv_dir() == nil
+    assert Config.plugs() == []
+    assert Config.rate_limit() == []
+  end
 
   describe "app_module/0" do
     test "returns normalized module name from string config" do

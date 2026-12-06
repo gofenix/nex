@@ -6,7 +6,11 @@ defmodule Nex.SessionTest do
     Process.delete(:nex_session_id)
     # Provide a secret for session signing. Preserve original SECRET_KEY_BASE across tests.
     original_secret = System.get_env("SECRET_KEY_BASE")
-    System.put_env("SECRET_KEY_BASE", "test_secret_key_base_long_enough_for_phoenix_token_32chars")
+
+    System.put_env(
+      "SECRET_KEY_BASE",
+      "test_secret_key_base_long_enough_for_phoenix_token_32chars"
+    )
 
     on_exit(fn ->
       if original_secret do
@@ -145,6 +149,24 @@ defmodule Nex.SessionTest do
       assert conn.resp_cookies["_nex_session"].http_only == true
     end
 
+    test "does not reissue a cookie after reading an existing session or deleting a missing key" do
+      session = Nex.Session.load_from_conn(Plug.Test.conn(:get, "/"))
+      Nex.Session.put(:user_id, 42)
+      signed = persist_session(session).resp_cookies["_nex_session"].value
+
+      conn =
+        Plug.Test.conn(:get, "/")
+        |> Plug.Test.put_req_cookie("_nex_session", signed)
+        |> Nex.Session.load_from_conn()
+
+      assert Nex.Session.get(:user_id) == 42
+      assert Nex.Session.delete(:missing) == :ok
+      refute Map.has_key?(persist_session(conn).resp_cookies, "_nex_session")
+
+      assert Nex.Session.update(:user_id, 0, &(&1 + 1)) == 43
+      assert Map.has_key?(persist_session(conn).resp_cookies, "_nex_session")
+    end
+
     test "does not set cookie when no session exists" do
       Process.delete(:nex_session_id)
       conn = Plug.Test.conn(:get, "/") |> Nex.Session.persist_to_conn()
@@ -185,6 +207,12 @@ defmodule Nex.SessionTest do
       assert Process.get(:nex_session_id) == nil
       assert is_struct(conn, Plug.Conn)
     end
+  end
+
+  defp persist_session(conn) do
+    conn = conn |> Nex.Session.persist_to_conn() |> Nex.Cookie.apply_to_conn()
+    Nex.Cookie.clear_process_state()
+    conn
   end
 
   defp test_secret, do: System.get_env("SECRET_KEY_BASE")

@@ -3,84 +3,52 @@ defmodule Nex.Handler.Api do
 
   require Logger
 
-  alias Nex.Handler.{Errors, Stream}
+  alias Nex.Handler.{Errors, Responder}
+  alias Nex.Response
+  alias Phoenix.LiveView.Rendered
 
-  def handle(conn, method, path) do
-    api_path =
-      case path do
-        ["api" | rest] -> rest
-        _ -> path
-      end
-
-    case Nex.RouteDiscovery.resolve(:api, api_path) do
-      {:ok, module, params} ->
-        handle_endpoint(conn, method, module, Map.merge(conn.params, params))
-
-      :error ->
-        Errors.send_json_error(conn, 404, "Not Found")
+  @response_hint ~s(Return %Nex.Response{} via Nex.json/2, Nex.html/2, Nex.text/2, Nex.empty/1, Nex.redirect/2, Nex.refresh/1, Nex.status/2, or Nex.stream/1, or return a ~H"..." template.)
+  def handle(conn, method, ["api" | rest]), do: route(conn, method, rest)
+  def handle(conn, method, path), do: route(conn, method, path)
+  defp route(conn, method, path) do
+    case Nex.RouteDiscovery.resolve(:api, path) do
+      {:ok, module, params} -> handle_endpoint(conn, method, module, params)
+      :error -> Errors.send_json_error(conn, 404, "Not Found")
     end
   end
-
-  defp handle_endpoint(conn, method, module, params) do
-    page_id = Nex.Handler.Page.page_id_from_request(conn)
-    Nex.Store.set_page_id(page_id)
-    req = Nex.Req.from_plug_conn(conn, params)
-
-    try do
-      if function_exported?(module, method, 1) do
-        result = apply(module, method, [req])
-        send_api_response(conn, result)
-      else
-        send_api_response(conn, :method_not_allowed)
-      end
-    rescue
-      error in FunctionClauseError ->
-        # Narrow check: this is a signature mismatch only when every clause
-        # of the exported function rejects the %Nex.Req{} argument based on
-        # its primary pattern (the arity-1 head). Since we cannot reliably
-        # distinguish "wrong first-argument type" from "pattern match failure
-        # inside the handler body", re-raise to surface the real error.
-        reraise error, __STACKTRACE__
+  defp handle_endpoint(conn, method, module, path_params) do
+    case Plug.Conn.get_req_header(conn, "x-nex-page-id") do
+      [id | _] -> Nex.Store.set_page_id(id)
+      [] -> Nex.Store.defer_page_id()
+    end
+    req = Nex.Req.from_plug_conn(conn, path_params)
+    if function_exported?(module, method, 1) do
+      send_api_response(conn, apply(module, method, [req]))
+    else
+      Errors.send_json_error(conn, 405, "Method Not Allowed")
     end
   end
-
-  defp send_api_response(conn, %Nex.Response{} = response) do
-    Stream.send_response(conn, response)
+  defp send_api_response(conn, response)
+       when is_struct(response, Response) or is_struct(response, Rendered) do
+    Responder.send_response(conn, response)
   end
-
-  defp send_api_response(conn, :method_not_allowed) do
-    Errors.send_json_error(conn, 405, "Method Not Allowed")
-  end
-
   defp send_api_response(conn, other) do
     Logger.error("""
     [Nex] API Response Error!
     Your API handler returned an invalid response type.
-    It must return a `%Nex.Response{}` struct using one of the helper functions:
-
-    * `Nex.json(data, opts \\\\ [])`
-    * `Nex.text(string, opts \\\\ [])`
-    * `Nex.html(content, opts \\\\ [])`
-    * `Nex.redirect(to, opts \\\\ [])`
-    * `Nex.status(code)`
+    #{@response_hint}
 
     Received: #{inspect(other)}
     """)
-
     if Nex.Config.dev?() do
-      conn
-      |> Plug.Conn.put_resp_content_type("application/json")
-      |> Plug.Conn.send_resp(
-        500,
-        Jason.encode!(%{
-          error: "Internal Server Error: Invalid Response Type",
-          details: %{
-            message: "Your API handler returned an invalid response type",
-            received_type: Map.get(other, :__struct__, "unknown"),
-            hint: "Return a `%Nex.Response{}` struct using helper functions like `Nex.json/2`"
-          }
-        })
-      )
+      Errors.send_json(conn, 500, %{
+        error: "Internal Server Error: Invalid Response Type",
+        details: %{
+          message: "Your API handler returned an invalid response type",
+          received_type: if(is_struct(other), do: inspect(other.__struct__), else: "unknown"),
+          hint: @response_hint
+        }
+      })
     else
       Errors.send_json_error(conn, 500, "Internal Server Error")
     end

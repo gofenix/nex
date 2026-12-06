@@ -15,7 +15,7 @@ defmodule Nex.PageRenderTest do
   describe "mount/1 return values" do
     test "mount returning map renders page normally" do
       defmodule TestPageNormal do
-        def mount(_params), do: %{title: "Test"}
+        def mount(_req), do: %{title: "Test"}
         def render(assigns), do: "Hello #{assigns.title}"
       end
 
@@ -30,39 +30,12 @@ defmodule Nex.PageRenderTest do
 
     test "call_mount returns map for normal mount" do
       defmodule TestMountMap do
-        def mount(_params), do: %{title: "Hello"}
+        def mount(_req), do: %{title: "Hello"}
       end
 
       # Test the call_mount logic directly via handle behavior
       assert function_exported?(TestMountMap, :mount, 1)
-      assert TestMountMap.mount(%{}) == %{title: "Hello"}
-    end
-
-    test "call_mount supports redirect tuple" do
-      defmodule TestMountRedirect do
-        def mount(_params), do: {:redirect, "/login"}
-      end
-
-      result = TestMountRedirect.mount(%{})
-      assert {:redirect, "/login"} = result
-    end
-
-    test "call_mount supports redirect with status" do
-      defmodule TestMountRedirectStatus do
-        def mount(_params), do: {:redirect, "/new-path", 301}
-      end
-
-      result = TestMountRedirectStatus.mount(%{})
-      assert {:redirect, "/new-path", 301} = result
-    end
-
-    test "call_mount supports not_found" do
-      defmodule TestMountNotFound do
-        def mount(_params), do: :not_found
-      end
-
-      result = TestMountNotFound.mount(%{})
-      assert :not_found = result
+      assert TestMountMap.mount(%Nex.Req{}) == %{title: "Hello"}
     end
   end
 

@@ -1,153 +1,57 @@
 defmodule Nex.Cookie do
-  @moduledoc """
-  Cookie read/write helpers for Nex actions and API handlers.
-
-  Cookies are set by storing pending cookie operations in the process dictionary.
-  `Nex.Handler` applies them to the `Plug.Conn` response before sending.
-
-  ## Usage
-
-      # In a page action
-      def login(req) do
-        token = req.body["token"]
-        Nex.Cookie.put(:session_id, token, max_age: 86_400, http_only: true)
-        Nex.redirect("/dashboard")
-      end
-
-      def logout(_req) do
-        Nex.Cookie.delete(:session_id)
-        Nex.redirect("/")
-      end
-
-      # Read cookies in mount/1 via params (cookies are in req.cookies for API,
-      # or use Nex.Cookie.get/1 in page mount)
-      def mount(params) do
-        session_id = Nex.Cookie.get(:session_id)
-        %{logged_in: session_id != nil}
-      end
-
-  ## Options for `put/3`
-
-    * `:max_age` - Seconds until expiry (default: session cookie)
-    * `:http_only` - Prevent JS access (default: `true`)
-    * `:secure` - HTTPS only (default: `false`)
-    * `:same_site` - `"Strict"`, `"Lax"`, or `"None"` (default: `"Lax"`)
-    * `:path` - Cookie path (default: `"/"`)
-    * `:domain` - Cookie domain (default: not set)
-  """
-
+  @moduledoc "Reads request cookies and queues cookie changes for the response."
   @pending_key :nex_pending_cookies
   @incoming_key :nex_incoming_cookies
-
-  @doc """
-  Sets a cookie. The cookie is applied to the response by `Nex.Handler`.
-  """
+  @defaults [http_only: true, secure: false, same_site: "Lax", path: "/"]
+  @doc "Sets a response cookie and returns the supplied value."
   def put(name, value, opts \\ []) do
-    name_str = to_string(name)
-    value_str = to_string(value)
-
-    cookie = %{
-      name: name_str,
-      value: value_str,
-      max_age: Keyword.get(opts, :max_age),
-      http_only: Keyword.get(opts, :http_only, true),
-      secure: Keyword.get(opts, :secure, false),
-      same_site: Keyword.get(opts, :same_site, "Lax"),
-      path: Keyword.get(opts, :path, "/"),
-      domain: Keyword.get(opts, :domain),
-      delete: false
-    }
-
-    pending = Process.get(@pending_key, [])
-    Process.put(@pending_key, [cookie | pending])
+    queue(to_string(name), to_string(value), opts, false)
     value
   end
-
-  @doc """
-  Deletes a cookie by setting its max_age to 0.
-  """
+  @doc "Expires a response cookie immediately."
   def delete(name, opts \\ []) do
-    name_str = to_string(name)
-
-    cookie = %{
-      name: name_str,
-      value: "",
-      max_age: 0,
-      http_only: Keyword.get(opts, :http_only, true),
-      secure: Keyword.get(opts, :secure, false),
-      same_site: Keyword.get(opts, :same_site, "Lax"),
-      path: Keyword.get(opts, :path, "/"),
-      domain: Keyword.get(opts, :domain),
-      delete: true
-    }
-
-    pending = Process.get(@pending_key, [])
-    Process.put(@pending_key, [cookie | pending])
+    queue(to_string(name), "", opts, true)
     :ok
   end
 
-  @doc """
-  Reads a cookie value from the current request.
-
-  Returns `nil` if the cookie is not present.
-  Cookies are populated by `Nex.Handler` at the start of each request.
-  """
-  def get(name, default \\ nil) do
-    name_str = to_string(name)
-    cookies = Process.get(@incoming_key, %{})
-    Map.get(cookies, name_str, default)
-  end
-
-  @doc """
-  Returns all cookies from the current request as a map.
-  """
-  def all do
-    Process.get(@incoming_key, %{})
-  end
-
-  @doc """
-  Stores incoming cookies from the request in the process dictionary.
-  Called by `Nex.Handler` at the start of each request.
-  """
+  @doc "Reads a request cookie or returns the default."
+  def get(name, default \\ nil), do: Map.get(all(), to_string(name), default)
+  @doc "Returns the cookies from the current request."
+  def all, do: Process.get(@incoming_key, %{})
+  @doc "Loads request cookies into the current process."
+  def load_from_conn(%Plug.Conn{cookies: %Plug.Conn.Unfetched{}} = conn),
+    do: conn |> Plug.Conn.fetch_cookies() |> load_from_conn()
   def load_from_conn(conn) do
-    conn = Plug.Conn.fetch_cookies(conn)
     Process.put(@incoming_key, conn.cookies)
     conn
   end
 
-  @doc """
-  Applies all pending cookie operations to the `Plug.Conn`.
-  Called by `Nex.Handler` before sending the response.
-  """
-  def apply_to_conn(conn) do
-    pending = Process.get(@pending_key, [])
-
-    Enum.reduce(pending, conn, fn cookie, conn ->
-      opts = build_plug_opts(cookie)
-      Plug.Conn.put_resp_cookie(conn, cookie.name, cookie.value, opts)
-    end)
-  end
-
-  @doc """
-  Clears pending cookie state from the process dictionary.
-  Called by `Nex.Handler` after the response is sent.
-  """
+  @doc "Adds queued cookie changes to the response."
+  def apply_to_conn(conn), do: Enum.reduce(Process.get(@pending_key, []), conn, &apply_cookie/2)
+  @doc "Clears request cookies and queued changes from the current process."
   def clear_process_state do
     Process.delete(@pending_key)
     Process.delete(@incoming_key)
   end
-
-  # Build Plug.Conn.put_resp_cookie/4 options from our cookie map
-  defp build_plug_opts(cookie) do
-    opts = [
-      http_only: cookie.http_only,
-      secure: cookie.secure,
-      same_site: cookie.same_site,
-      path: cookie.path
-    ]
-
-    opts = if cookie.max_age != nil, do: Keyword.put(opts, :max_age, cookie.max_age), else: opts
-    opts = if cookie.domain != nil, do: Keyword.put(opts, :domain, cookie.domain), else: opts
-    opts
+  defp queue(name, value, opts, delete?) do
+    fields = Map.new(@defaults, fn {key, default} -> {key, Keyword.get(opts, key, default)} end)
+    cookie =
+      Map.merge(fields, %{
+        name: name,
+        value: value,
+        delete: delete?,
+        domain: Keyword.get(opts, :domain),
+        max_age: if(delete?, do: 0, else: Keyword.get(opts, :max_age))
+      })
+    Process.put(@pending_key, [cookie | Process.get(@pending_key, [])])
+  end
+  defp apply_cookie(cookie, conn) do
+    opts = for {key, _} <- @defaults, do: {key, Map.fetch!(cookie, key)}
+    optional =
+      for key <- [:domain, :max_age],
+          value <- [Map.fetch!(cookie, key)],
+          value != nil,
+          do: {key, value}
+    Plug.Conn.put_resp_cookie(conn, cookie.name, cookie.value, optional ++ opts)
   end
 end

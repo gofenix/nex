@@ -1,58 +1,6 @@
 defmodule Nex.Req do
-  @moduledoc """
-  Standardized Request object for API handlers.
+  @moduledoc "Request struct passed to page `mount/1` callbacks, page actions, and API handlers."
 
-  Normalizes incoming requests toward Next.js Pages Router API Route semantics
-  while keeping Nex-specific additions available for framework internals.
-
-  ## Next.js Standard Fields
-
-    * `query` - Path params + query string params (Next.js `req.query`)
-    * `body` - Request body params (Next.js `req.body`)
-    * `headers` - Request headers as a Map
-    * `cookies` - Request cookies as a Map
-    * `method` - HTTP method (uppercase string)
-
-  ## Parameter Merging Behavior
-
-  Like Next.js, `req.query` contains both dynamic path parameters and query string parameters.
-  When the same key appears in both, **path parameters take precedence**.
-
-  For example, `GET /api/users/123?id=456`:
-    - `req.query["id"]` → `"123"` (path parameter wins)
-
-  `req.body` is completely independent and never merged with `req.query`.
-
-  ## Examples
-
-      # GET /api/users/[id]?page=2
-      def get(req) do
-        user_id = req.query["id"]    # From path parameter [id]
-        page = req.query["page"]     # From query string
-
-        Nex.json(%{user_id: user_id, page: page})
-      end
-
-      # POST /api/users
-      def post(req) do
-        name = req.body["name"]
-        email = req.body["email"]
-
-        Nex.json(%{message: "User created"}, status: 201)
-      end
-
-  ## Comparison with Next.js
-
-  | Next.js | Nex | Notes |
-  |---------|-----|-------|
-  | `req.query` | `req.query` | Same merged path + query semantics |
-  | `req.body` | `req.body` | `nil` when the request has no body params |
-  | `req.headers` | `req.headers` | Same access pattern |
-  | `req.cookies` | `req.cookies` | Same access pattern |
-  | `req.method` | `req.method` | Same uppercase method string |
-  """
-
-  # Types
   @type method :: :get | :post | :put | :patch | :delete | :head | :options
   @type params :: %{optional(String.t()) => term()}
   @type headers :: %{optional(String.t()) => String.t()}
@@ -68,61 +16,42 @@ defmodule Nex.Req do
           private: map()
         }
 
-  defstruct [
-    :query,
-    :body,
-    :headers,
-    :cookies,
-    :method,
-    :path,
-    :private
-  ]
-
-  @doc """
-  Constructs a Nex.Req from a Plug.Conn.
-
-  This function normalizes the Plug.Conn into a Next.js-compatible request object.
-  """
+  defstruct [:query, :body, :headers, :cookies, :method, :path, :private]
+  @doc "Constructs a Nex.Req from a Plug.Conn."
   @spec from_plug_conn(Plug.Conn.t(), params()) :: t()
   def from_plug_conn(%Plug.Conn{} = conn, path_params \\ %{}) do
-    conn =
-      conn
-      |> Plug.Conn.fetch_query_params()
-      |> Plug.Conn.fetch_cookies()
-
-    # Normalize body_params: nil for requests without body, map for requests with body
-    body_params =
-      case conn.body_params do
-        %Plug.Conn.Unfetched{} ->
-          nil
-
-        params when is_map(params) and map_size(params) == 0 ->
-          if conn.method in ["GET", "HEAD", "OPTIONS", "DELETE"], do: nil, else: params
-
-        params when is_map(params) ->
-          params
-
-        _ ->
-          nil
-      end
-
-    # Convert headers list to Map
-    headers = Map.new(conn.req_headers)
-
-    # Next.js style: path params override query params
-    query = Map.merge(conn.query_params, path_params)
-
+    query = query_params(conn)
+    conn = fetch_cookies(conn)
     %__MODULE__{
-      # Next.js-style public request surface
-      query: query,
-      body: body_params,
-      headers: headers,
+      query: merge_query(query, path_params),
+      body: body_params(conn.body_params, conn.method),
+      headers: normalize_headers(conn.req_headers),
       cookies: conn.cookies,
       method: conn.method,
-
-      # Framework internals
       path: conn.request_path,
       private: conn.private
     }
   end
+  defp query_params(%Plug.Conn{query_params: %Plug.Conn.Unfetched{}} = conn)
+       when conn.query_string == "" and is_map(conn.params), do: %{}
+  defp query_params(conn), do: Plug.Conn.fetch_query_params(conn).query_params
+  defp merge_query(query, params) when params == %{}, do: query
+  defp merge_query(%{} = query, params) when map_size(query) == 0 and is_map(params), do: params
+  defp merge_query(query, params), do: Map.merge(query, params)
+  defp body_params(%Plug.Conn.Unfetched{}, _), do: nil
+  defp body_params(params, method)
+       when map_size(params) == 0 and method in ["GET", "HEAD", "OPTIONS", "DELETE"], do: nil
+  defp body_params(params, _) when is_map(params), do: params
+  defp body_params(_, _), do: nil
+  defp fetch_cookies(%Plug.Conn{cookies: %Plug.Conn.Unfetched{}} = conn),
+    do: Plug.Conn.fetch_cookies(conn)
+  defp fetch_cookies(conn), do: conn
+  defp normalize_headers([]), do: %{}
+  defp normalize_headers(headers),
+    do: Map.new(headers, fn {name, value} -> {header_name(name), value} end)
+
+  for name <- ["cookie", "content-type", "x-csrf-token", "hx-request", "x-nex-page-id"] do
+    defp header_name(unquote(name)), do: unquote(name)
+  end
+  defp header_name(name), do: String.downcase(name)
 end

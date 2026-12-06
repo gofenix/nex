@@ -1,5 +1,6 @@
 defmodule Nex.Handler.LifecycleTest do
-  use ExUnit.Case, async: true
+  # This suite changes SECRET_KEY_BASE, which other request tests also read.
+  use ExUnit.Case, async: false
   import Plug.Test
 
   alias Nex.Handler.Lifecycle
@@ -12,7 +13,11 @@ defmodule Nex.Handler.LifecycleTest do
     Nex.Session.ensure_table()
 
     original_secret = System.get_env("SECRET_KEY_BASE")
-    System.put_env("SECRET_KEY_BASE", "test_secret_key_base_long_enough_for_phoenix_token_32chars")
+
+    System.put_env(
+      "SECRET_KEY_BASE",
+      "test_secret_key_base_long_enough_for_phoenix_token_32chars"
+    )
 
     on_exit(fn ->
       if original_secret do
@@ -27,7 +32,12 @@ defmodule Nex.Handler.LifecycleTest do
 
   describe "prepare/1" do
     test "loads cookies and session from conn" do
-      signed = Phoenix.Token.sign("test_secret_key_base_long_enough_for_phoenix_token_32chars", "nex.session", "sess_abc")
+      signed =
+        Phoenix.Token.sign(
+          "test_secret_key_base_long_enough_for_phoenix_token_32chars",
+          "nex.session",
+          "sess_abc"
+        )
 
       conn =
         conn(:get, "/")

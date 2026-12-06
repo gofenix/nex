@@ -1,295 +1,124 @@
 defmodule Nex.Session do
-  @moduledoc """
-  Session-scoped state management — persists across page navigations for the same browser session.
+  @moduledoc "Session-scoped state management — persists across page navigations for the same browser session."
 
-  Unlike `Nex.Store` (which is page-scoped and cleared on refresh), session state
-  survives page navigations and is tied to a session cookie (`_nex_session`).
-
-  ## Usage
-
-      # In mount/1 — read session state
-      def mount(_params) do
-        user_id = Nex.Session.get(:user_id)
-        %{logged_in: user_id != nil, user_id: user_id}
-      end
-
-      # In an action — write session state
-      def login(req) do
-        email = req.body["email"]
-        password = req.body["password"]
-
-        case authenticate(email, password) do
-          {:ok, user} ->
-            Nex.Session.put(:user_id, user.id)
-            {:redirect, "/dashboard"}
-
-          {:error, _} ->
-            Nex.Flash.put(:error, "Invalid credentials")
-            {:redirect, "/login"}
-        end
-      end
-
-      def logout(_req) do
-        Nex.Session.clear()
-        {:redirect, "/"}
-      end
-
-  ## How it works
-
-  Session data is stored in `Nex.Store` (ETS) keyed by a session ID.
-  The session ID is stored in a signed cookie (`_nex_session`) using `Phoenix.Token`.
-  This is stateful server-side session storage — no data is stored in the cookie itself.
-
-  ## TTL
-
-  Session data expires after 7 days of inactivity (configurable via `:nex_core, :session_ttl`).
-  """
-
-  require Logger
+  alias Nex.{StateTable, Token}
 
   @cookie_name "_nex_session"
   @session_id_key :nex_session_id
+  @dirty_key :nex_session_dirty
   @salt "nex.session"
   @default_ttl_seconds 7 * 24 * 3600
   @table :nex_session_store
-
-  # ── Client API ──────────────────────────────────────────────────────────────
-
-  @doc """
-  Gets a value from the current session.
-  """
-  def get(key, default \\ nil) do
-    session_id = get_session_id()
-    table_get(session_id, key, default)
-  end
-
-  @doc """
-  Puts a value into the current session.
-  """
+  @doc "Gets a value from the current session."
+  def get(key, default \\ nil), do: table_get(session_id(), key, default)
+  @doc "Puts a value into the current session."
   def put(key, value) do
     session_id = get_or_create_session_id()
-    table_put(session_id, key, value)
-    value
+    ensure_table()
+    put_value(session_id, StateTable.lookup(@table, session_id), key, value)
   end
-
-  @doc """
-  Updates a value in the current session using a function.
-  """
+  @doc "Updates a value in the current session using a function."
   def update(key, default, fun) do
-    current = get(key, default)
-    new_value = fun.(current)
-    put(key, new_value)
+    session_id = session_id()
+    row = current_row(session_id)
+    value = fun.(Map.get(StateTable.data(row), key, default))
+    id = get_or_create_session_id()
+    ensure_table()
+    row = if id == session_id, do: row, else: StateTable.lookup(@table, id)
+    put_value(id, row, key, value)
   end
-
-  @doc """
-  Deletes a key from the current session.
-  """
+  @doc "Deletes a key from the current session."
   def delete(key) do
-    session_id = get_session_id()
-    if session_id, do: table_delete(session_id, key)
+    if StateTable.delete(@table, current_row(session_id()), key, &expiry/0), do: mark_dirty()
     :ok
   end
-
-  @doc """
-  Clears all data from the current session and deletes the session cookie.
-  """
+  @doc "Clears all data from the current session and deletes the session cookie."
   def clear do
-    session_id = get_session_id()
-
+    session_id = session_id()
     if session_id do
-      table_clear(session_id)
+      ensure_table()
+      :ets.delete(@table, session_id)
       Nex.Cookie.delete(@cookie_name)
-      Process.delete(@session_id_key)
+      clear_process_state()
     end
-
     :ok
   end
 
-  @doc """
-  Returns the current session ID, or nil if no session exists.
-  """
-  def session_id do
-    get_session_id()
-  end
-
-  # ── Called by Nex.Handler ────────────────────────────────────────────────────
-
-  @doc """
-  Loads the session from the cookie. Called by `Nex.Handler` at request start.
-  """
+  @doc "Returns the current session ID, or nil if no session exists."
+  def session_id, do: Process.get(@session_id_key)
+  @doc "Loads the session from the cookie. Called by `Nex.Handler` at request start."
+  def load_from_conn(%Plug.Conn{cookies: %Plug.Conn.Unfetched{}} = conn),
+    do: conn |> Plug.Conn.fetch_cookies() |> load_from_conn()
   def load_from_conn(conn) do
-    conn = Plug.Conn.fetch_cookies(conn)
-    session_cookie = Map.get(conn.cookies, @cookie_name)
-
-    session_id =
-      if session_cookie do
-        verify_session_cookie(session_cookie)
-      else
-        nil
-      end
-
-    Process.put(@session_id_key, session_id)
+    cookie = Map.get(conn.cookies, @cookie_name)
+    Process.put(@session_id_key, if(cookie, do: verify_session_cookie(cookie)))
+    Process.put(@dirty_key, false)
     conn
   end
 
-  @doc """
-  Persists the session cookie if a session was created or modified.
-  Called by `Nex.Handler` before sending the response.
-  """
+  @doc "Persists the session cookie if a session was created or modified. Called by `Nex.Handler` before sending the response."
   def persist_to_conn(conn) do
     session_id = Process.get(@session_id_key)
-
-    if session_id do
-      signed = sign_session_cookie(session_id)
-      ttl = Application.get_env(:nex_core, :session_ttl, @default_ttl_seconds)
-
+    if session_id && Process.get(@dirty_key, true) do
+      signed = Token.sign(Token.secret(:session), @salt, session_id)
       Nex.Cookie.put(@cookie_name, signed,
-        max_age: ttl,
-        http_only: true,
-        secure: Application.get_env(:nex_core, :session_secure_cookie, false),
-        same_site: "Lax"
+        max_age: ttl(),
+        secure: Application.get_env(:nex_core, :session_secure_cookie, false)
       )
     end
-
     conn
   end
-
-  @doc """
-  Clears session state from the process dictionary. Called after response is sent.
-  """
+  @doc "Clears session state from the process dictionary. Called after response is sent."
   def clear_process_state do
+    Process.delete(@dirty_key)
     Process.delete(@session_id_key)
   end
 
-  # ── ETS Table Helpers ────────────────────────────────────────────────────────
-
   @doc false
-  def ensure_table do
-    case :ets.whereis(@table) do
-      :undefined ->
-        :ets.new(@table, [
-          :named_table,
-          :public,
-          :set,
-          read_concurrency: true,
-          write_concurrency: true
-        ])
-
-      _ ->
-        @table
-    end
+  def ensure_table, do: StateTable.ensure(@table)
+  defp current_row(nil), do: nil
+  defp current_row(session_id) do
+    ensure_table()
+    StateTable.lookup(@table, session_id)
   end
-
   defp table_get(nil, _key, default), do: default
-
   defp table_get(session_id, key, default) do
     ensure_table()
-    ttl_ms = Application.get_env(:nex_core, :session_ttl, @default_ttl_seconds) * 1000
     now = System.system_time(:millisecond)
-
-    case :ets.lookup(@table, {session_id, key}) do
-      [{_, value, expires_at}] when expires_at > now ->
-        # Touch expiry on access
-        :ets.insert(@table, {{session_id, key}, value, now + ttl_ms})
-        value
-
-      _ ->
-        default
+    with {^session_id, data, expires_at} = row <- StateTable.lookup(@table, session_id, now),
+         {:ok, value} <- Map.fetch(data, key) do
+      new_expiry = now + ttl_ms()
+      if new_expiry != expires_at do
+        StateTable.write(@table, row, {session_id, data, new_expiry})
+      end
+      value
+    else
+      _ -> default
     end
   end
-
-  defp table_put(session_id, key, value) do
-    ensure_table()
-    ttl_ms = Application.get_env(:nex_core, :session_ttl, @default_ttl_seconds) * 1000
-    expires_at = System.system_time(:millisecond) + ttl_ms
-    :ets.insert(@table, {{session_id, key}, value, expires_at})
+  defp put_value(id, row, key, value) do
+    StateTable.put(@table, id, row, key, value, &expiry/0)
+    mark_dirty()
+    value
   end
-
-  defp table_delete(session_id, key) do
-    ensure_table()
-    :ets.delete(@table, {session_id, key})
-  end
-
-  defp table_clear(session_id) do
-    ensure_table()
-    :ets.match_delete(@table, {{session_id, :_}, :_, :_})
-  end
-
-  # ── Session ID Management ────────────────────────────────────────────────────
-
-  defp get_session_id do
-    Process.get(@session_id_key)
-  end
-
+  defp mark_dirty, do: Process.put(@dirty_key, true)
+  defp ttl, do: Application.get_env(:nex_core, :session_ttl, @default_ttl_seconds)
+  defp ttl_ms, do: ttl() * 1000
+  defp expiry, do: System.system_time(:millisecond) + ttl_ms()
   defp get_or_create_session_id do
     case Process.get(@session_id_key) do
       nil ->
-        id = generate_session_id()
+        id = Nex.Utils.generate_token()
         Process.put(@session_id_key, id)
         id
-
       id ->
         id
     end
   end
-
-  defp generate_session_id do
-    :crypto.strong_rand_bytes(24) |> Base.url_encode64(padding: false)
-  end
-
-  defp sign_session_cookie(session_id) do
-    Phoenix.Token.sign(secret(), @salt, session_id)
-  end
-
   defp verify_session_cookie(cookie) do
-    ttl = Application.get_env(:nex_core, :session_ttl, @default_ttl_seconds)
-
-    case Phoenix.Token.verify(secret(), @salt, cookie, max_age: ttl) do
-      {:ok, session_id} -> session_id
-      {:error, _} -> nil
-    end
-  end
-
-  # Session ID Management
-
-  defp secret do
-    case System.get_env("SECRET_KEY_BASE") do
-      nil ->
-        if dev_env?() do
-          # In development, generate a deterministic but unique secret
-          # This allows sessions to persist across restarts during development
-          "nex_dev_secret_key_base_do_not_use_in_production_#{node()}"
-        else
-          raise """
-          SECRET_KEY_BASE environment variable is not set.
-
-          Please set it in your .env file or production environment:
-
-              SECRET_KEY_BASE=<random 64 character string>
-
-          You can generate one with: mix phx.gen.secret
-          """
-        end
-
-      s when byte_size(s) >= 32 ->
-        s
-
-      s ->
-        raise """
-        SECRET_KEY_BASE must be at least 32 characters.
-        Current length: #{byte_size(s)}
-
-        You can generate one with: mix phx.gen.secret
-        """
-    end
-  end
-
-  # Runtime-safe environment check
-  defp dev_env? do
-    # Use Application.get_env instead of Mix.env for runtime safety
-    case Application.get_env(:nex_core, :env, :prod) do
-      :dev -> true
-      _ -> false
+    case Token.verify(Token.secret(:session), @salt, cookie, ttl()) do
+      {:ok, id} when is_binary(id) -> id
+      _ -> nil
     end
   end
 end
