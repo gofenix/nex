@@ -1,6 +1,9 @@
 defmodule Nex.Helpers do
   @moduledoc "Common formatting helpers automatically imported into all Nex page and component modules."
 
+  @doc "Renders a native link with optional HTMX navigation and static prefetch hints."
+  defdelegate link(assigns), to: Nex.Navigation
+
   @type date_input :: Date.t() | NaiveDateTime.t() | DateTime.t() | String.t() | nil
   @doc "Formats a number with k/M suffix for compact display."
   @spec format_number(integer() | float() | nil) :: String.t()

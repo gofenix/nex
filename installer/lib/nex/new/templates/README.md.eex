@@ -35,10 +35,23 @@ end
 
 ## Deployment
 
-Use `MIX_ENV=prod mix nex.start` or build the included Dockerfile.
+Generate a secret once with `openssl rand -hex 32`. Store it securely and export it as `SECRET_KEY_BASE` at runtime. Build and start a standalone OTP release with:
+
+```bash
+export MIX_ENV=prod
+mix deps.get --only prod
+mix nex.build
+mix release
+_build/prod/rel/<%= @app_name %>/bin/<%= @app_name %> start
+```
+
+Deploy the whole release directory to a compatible host. It runs without Mix or project sources. Set `HOST` and `PORT` to override `0.0.0.0:4000`.
+
+Alternatively, build the included Dockerfile:
 
 ```bash
 docker build -t <%= @app_name %> .
-docker run -p 4000:4000 <%= @app_name %>
+docker run -p 4000:4000 -e SECRET_KEY_BASE <%= if @saas?, do: "-v #{@app_name}_data:/app/db " %><%= @app_name %>
 ```
+
 See the [Nex documentation](https://hexdocs.pm/nex_core) and [source](https://github.com/gofenix/nex).

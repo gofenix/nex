@@ -34,7 +34,7 @@ defmodule Nex.New.Template do
     if file do
       template = Path.join([__DIR__, "templates", file <> ".eex"])
       @external_resource template
-      if file in ~w(.gitignore .dockerignore Dockerfile .formatter.exs openai.yaml) do
+      if file in ~w(.gitignore .dockerignore .formatter.exs openai.yaml) do
         defp render(unquote(file), _assigns), do: unquote(File.read!(template))
       else
         name = String.to_atom(file)

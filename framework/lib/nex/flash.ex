@@ -1,10 +1,10 @@
 defmodule Nex.Flash do
-  @moduledoc "Session messages that persist across redirects until consumed, cleared, or expired."
+  @moduledoc "Session messages that survive redirects and are cleared after the next dynamic HTML page GET."
 
   @flash_key :__nex_flash__
   @doc "Stores a flash message by type. Use pop_all/0 to consume messages explicitly."
   def put(type, message) when is_atom(type) do
-    Nex.Session.put(@flash_key, Map.put(peek_all(), type, message))
+    Nex.Session.update(@flash_key, %{}, &Map.put(&1, type, message))
     :ok
   end
 
@@ -12,9 +12,7 @@ defmodule Nex.Flash do
   def get(type) when is_atom(type), do: Map.get(peek_all(), type)
   @doc "Returns all flash messages as a map and clears them from the session."
   def pop_all do
-    messages = peek_all()
-    clear()
-    messages
+    Nex.Session.pop(@flash_key, %{})
   end
 
   @doc "Returns all flash messages without clearing them."

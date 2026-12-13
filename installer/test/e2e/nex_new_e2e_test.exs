@@ -2,7 +2,7 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
   @moduledoc """
   End-to-end tests for the Nex project generator.
 
-  These tests generate real projects, compile them, start dev servers,
+  These tests generate real projects, compile them, start dev servers and OTP releases,
   and make HTTP requests to verify everything works.
 
   Run with: mix test --include e2e_server
@@ -11,6 +11,89 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
   import ExUnit.CaptureIO
 
   @moduletag timeout: 180_000
+
+  for starter <- ["basic", "saas"] do
+    @tag :e2e_server
+    @tag timeout: 360_000
+    test "#{starter} serves HTTP from a standalone release" do
+      starter = unquote(starter)
+      name = "release_#{starter}"
+      project = generate(name, ["--starter", starter])
+      on_exit(fn -> cleanup(project) end)
+      File.mkdir_p!(Path.join(project, "priv/static"))
+      File.write!(Path.join(project, "priv/static/probe.txt"), "release asset")
+
+      if starter == "basic" do
+        File.write!(Path.join(project, "src/pages/probe.ex"), """
+        defmodule ReleaseBasic.Pages.Probe do
+          use Nex
+          def render_mode, do: :static
+          def mount(_req), do: %{title: "Probe", marker: System.fetch_env!("NEX_BUILD_MARKER")}
+          def render(assigns), do: ~H"<p>{@marker}</p>"
+        end
+        """)
+      end
+
+      for args <- [["deps.get", "--only", "prod"], ["nex.build"], ["release"]] do
+        {output, status} =
+          System.cmd("mix", args,
+            cd: project,
+            stderr_to_stdout: true,
+            env: [{"MIX_ENV", "prod"}, {"NEX_BUILD_MARKER", "compiled at build time"}]
+          )
+
+        assert status == 0, output
+      end
+
+      release = Path.join(Path.dirname(project), "runtime")
+      File.rename!(Path.join(project, "_build/prod/rel/#{name}"), release)
+      File.rm_rf!(project)
+      refute File.exists?(Path.join(release, "src"))
+      assert Path.wildcard(Path.join(release, "lib/mix-*")) == []
+
+      server =
+        Port.open({:spawn_executable, Path.join(release, "bin/#{name}")}, [
+          :binary,
+          :exit_status,
+          :stderr_to_stdout,
+          args: ["start"],
+          cd: String.to_charlist(release),
+          env: [
+            {~c"PATH", ~c"/usr/bin:/bin"},
+            {~c"HOST", ~c"127.0.0.1"},
+            {~c"PORT", ~c"0"},
+            {~c"SECRET_KEY_BASE", to_charlist(Base.encode64(:crypto.strong_rand_bytes(48)))},
+            {~c"DATABASE_URL", false},
+            {~c"NEX_BUILD_MARKER", false},
+            {~c"MIX_ENV", false}
+          ]
+        ])
+
+      try do
+        port = await_listener(server, "")
+        assert {200, body} = http_get(port, "/")
+        assert body =~ "<!DOCTYPE html>"
+        assert body =~ "htmx.org"
+        assert body =~ "<main"
+        assert body =~ Macro.camelize(name)
+        assert {200, "release asset"} = http_get(port, "/static/probe.txt")
+
+        if starter == "basic" do
+          assert {200, probe} = http_get(port, "/probe")
+          assert probe =~ "compiled at build time"
+          assert {200, %{"message" => "Hello, World!"}} = http_get(port, "/api/hello")
+        else
+          assert {200, %{"database" => "ready", "service" => ^name}} =
+                   http_get(port, "/api/health")
+
+          assert {302, _} = http_get(port, "/dashboard")
+          assert {200, _} = http_get(port, "/login")
+        end
+      after
+        stop_server(server)
+      end
+    end
+  end
 
   # =========================================================================
   # basic (HTMX)
@@ -196,7 +279,12 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
   # =========================================================================
 
   defp generate(name, extra_args \\ []) do
-    tmp = Path.join(System.tmp_dir!(), "nex_e2e_#{System.unique_integer([:positive])}")
+    tmp =
+      Path.join(
+        System.tmp_dir!(),
+        "nex_e2e_#{System.pid()}_#{System.unique_integer([:positive])}"
+      )
+
     File.rm_rf!(tmp)
     File.mkdir_p!(tmp)
 
@@ -274,7 +362,7 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
       {^server, {:data, data}} ->
         log = log <> data
 
-        case Regex.run(~r/URL: http:\/\/127\.0\.0\.1:(\d+)\s/, log) do
+        case Regex.run(~r/(?:URL: http:\/\/| at )127\.0\.0\.1:(\d+)\s/, log) do
           [_, port] -> String.to_integer(port)
           nil -> await_listener(server, log)
         end

@@ -40,27 +40,9 @@ defmodule Mix.Tasks.Nex.Server do
 
   @doc false
   def listener_options(opts, env) do
-    host = opts[:host] || Nex.Env.get(:HOST, if(env == :dev, do: "localhost", else: "0.0.0.0"))
-    port = opts[:port] || Nex.Env.get_integer(:PORT, 4000)
-
-    [
-      plug: Nex.Router,
-      ip: parse_host(host),
-      port: port,
-      thousand_island_options: [read_timeout: 300_000]
-    ]
-  end
-
-  defp parse_host("localhost"), do: {127, 0, 0, 1}
-
-  defp parse_host(host) do
-    case :inet.parse_strict_address(String.to_charlist(host)) do
-      {:ok, ip} ->
-        ip
-
-      {:error, _} ->
-        Mix.raise("Invalid host #{inspect(host)}. Expected localhost or an IPv4 or IPv6 address.")
-    end
+    Nex.Server.listener_options(opts, env)
+  rescue
+    error in ArgumentError -> Mix.raise(Exception.message(error))
   end
 
   @doc false

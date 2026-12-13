@@ -2,12 +2,14 @@
 
 Load the `nex-project` skill at `.agents/skills/nex-project/SKILL.md` before changing this project. Tools without skill discovery should open that file directly. Follow the skill when updating this guide or writing code.
 
-## Nex v0.5 at a glance
+## Nex v0.5.1 at a glance
 
 - Mounts, actions, and API handlers take `Nex.Req`. Read path and query parameters from `req.query` and body parameters from `req.body`.
 - Mounts return an assigns map or a `Nex.Response`. Actions and API handlers return a `Nex.Response` or rendered HEEx.
-- Write actions as ordinary public functions such as `def create(req)`. Use `defp` for helpers.
+- Write actions as ordinary public functions such as `def create(req)`. Name the action argument `req` or `_req`, or explicitly match `%Nex.Req{}`. Use `defp` for helpers.
 - Use filesystem routes, HTMX, and explicit action URLs such as `/dashboard/create_project`.
+- Keep personalized pages on SSR. Use `render_mode/0` for public static or revalidating pages and `paths/0` for their dynamic routes.
 - Use `_app.ex` for shared app chrome and `_document.ex` for the HTML shell.
 - Keep runtime settings in `.env` and framework options in `Nex.Config.configure/1` or the `Nex.Supervisor` child spec.
 - Run `mix nex.check` (`--json` for structured output), then run `mix test` with `Nex.Test` requests.
+- For an OTP release, run `MIX_ENV=prod mix nex.build` followed by `MIX_ENV=prod mix release`.

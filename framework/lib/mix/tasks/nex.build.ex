@@ -31,6 +31,7 @@ defmodule Mix.Tasks.Nex.Build do
       Application.get_env(:nex_core, :app_module) ||
         Macro.camelize(to_string(Mix.Project.config()[:app]))
 
+    app = Nex.Utils.normalize_module_name(app)
     manifest = Nex.RouteManifest.module_name(app)
     path = Path.join(Mix.Project.compile_path(), "#{manifest}.beam")
     if File.exists?(path), do: File.rm!(path)
@@ -38,7 +39,8 @@ defmodule Mix.Tasks.Nex.Build do
     :code.delete(manifest)
 
     Mix.Task.run("compile")
-    result = Nex.Check.run(app_module: app)
+    Nex.Static.clean!(app)
+    {result, inventory} = Nex.Check.analyze(app_module: app)
 
     for issue <- result.issues do
       Mix.shell().info("#{issue.file} [#{issue.code}] #{issue.message}")
@@ -46,8 +48,8 @@ defmodule Mix.Tasks.Nex.Build do
 
     unless result.ok, do: Mix.raise("nex.build failed route validation")
 
-    pages = discover(app, :pages, "Pages")
-    api = discover(app, :api, "Api")
+    pages = compile_routes(inventory.pages)
+    api = compile_routes(inventory.api)
 
     body =
       quote do
@@ -57,27 +59,37 @@ defmodule Mix.Tasks.Nex.Build do
       end
 
     {:module, ^manifest, binary, _} = Module.create(manifest, body, file: "nex.build", line: 1)
-    File.write!(path, binary)
-    Mix.Task.rerun("compile.app", ["--force"])
+
+    try do
+      File.write!(path, binary)
+      Nex.Config.configure(app_module: app, env: :prod)
+      Nex.RouteDiscovery.clear_cache()
+      Nex.Static.build!(app)
+      Mix.Task.rerun("compile.app", ["--force"])
+    rescue
+      error ->
+        File.rm(path)
+        Nex.Static.clean!(app)
+        reraise error, __STACKTRACE__
+    end
 
     Mix.shell().info(
       "Built Nex route manifest (#{length(pages)} pages, #{length(api)} API routes)"
     )
   end
 
-  defp discover(app, type, prefix) do
+  defp compile_routes(routes) do
     src = Nex.Config.src_path()
-    app = Nex.Utils.normalize_module_name(app)
 
-    Nex.RouteDiscovery.discover_routes(src, type)
-    |> Enum.map(fn route ->
-      module = Module.concat([app, prefix | route.module_parts])
+    Enum.map(routes, fn route ->
+      module = Module.concat([route.entry.module])
 
       unless Code.ensure_loaded?(module),
         do: Mix.raise("Missing compiled route #{inspect(module)}")
 
       route
       |> Map.put(:module, module)
+      |> update_in([:entry, :file], &Path.relative_to(&1, src))
       |> Map.update!(:file_path, &Path.relative_to(&1, src))
     end)
   end

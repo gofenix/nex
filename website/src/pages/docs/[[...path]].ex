@@ -171,6 +171,7 @@ defmodule NexWebsite.Pages.Docs.Path do
         title: "Core Concepts",
         items: [
           %{title: "Rendering Lifecycle", slug: "core_render_guide"},
+          %{title: "Static Rendering", slug: "static_rendering"},
           %{title: "Action Routing", slug: "core_action_guide"},
           %{title: "State Management", slug: "core_state_guide"},
           %{title: "Environment Config", slug: "core_env_guide"},

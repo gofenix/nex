@@ -1,5 +1,34 @@
 defmodule Nex.StateTable do
   @moduledoc false
+  def local?, do: Nex.Config.state_node() in [nil, node()]
+
+  # Only supervised processes create shared tables. An RPC worker exits as soon
+  # as the call returns and would take any table it created with it.
+  def run(table, operation) do
+    case Nex.Config.state_node() do
+      nil ->
+        ensure(table)
+        operation.()
+
+      owner when owner == node() ->
+        run_shared(table, operation)
+
+      owner ->
+        :erpc.call(owner, __MODULE__, :run_shared, [table, operation], 5_000)
+    end
+  catch
+    :error, {:erpc, reason} ->
+      raise "Nex state node #{inspect(Nex.Config.state_node())} unavailable: #{inspect(reason)}"
+  end
+
+  def run_shared(table, operation) do
+    unless Nex.Config.state_node() == node() and :ets.whereis(table) != :undefined do
+      raise "Nex state table #{table} unavailable on #{node()}"
+    end
+
+    operation.()
+  end
+
   def ensure(table) do
     if :ets.whereis(table) == :undefined do
       :ets.new(table, [
@@ -22,33 +51,43 @@ defmodule Nex.StateTable do
     case :ets.lookup(table, id) do
       [{^id, _, expires_at} = row] when expires_at > now ->
         row
+
       [expired] ->
         :ets.delete_object(table, expired)
         nil
+
       [] ->
         nil
     end
   end
+
   def data(nil), do: %{}
   def data({_, data, _}), do: data
-  def put(table, id, row, key, value, expiry) do
-    if write(table, row, {id, Map.put(data(row), key, value), expiry.()}),
-      do: value,
-      else: put(table, id, lookup(table, id), key, value, expiry)
+
+  def change(table, id, ttl, fun) do
+    if Process.get(:nex_static_render),
+      do: raise(ArgumentError, "Static pages cannot write request state")
+
+    run(table, fn -> change_row(table, id, ttl, fun) end)
   end
 
-  def delete(_table, nil, _key, _expiry), do: false
-  def delete(table, {id, data, _} = row, key, expiry) do
-    if Map.has_key?(data, key) do
-      write(table, row, {id, Map.delete(data, key), expiry.()}) or
-        delete(table, lookup(table, id), key, expiry)
-    else
-      false
+  defp change_row(table, id, ttl, fun) do
+    row = lookup(table, id)
+
+    case fun.(data(row)) do
+      {:keep, result} ->
+        result
+
+      {:write, updated, result} ->
+        if write(table, row, {id, updated, System.system_time(:millisecond) + ttl}),
+          do: result,
+          else: change_row(table, id, ttl, fun)
     end
   end
 
   # Compare the whole row so concurrent writes to distinct keys do not overwrite each other.
   def write(table, nil, new_row), do: :ets.insert_new(table, new_row)
+
   def write(table, {id, data, expires_at}, new_row) when is_binary(id) do
     :ets.select_replace(table, [
       {{id, :"$1", expires_at}, [{:"=:=", :"$1", {:const, data}}], [{:const, new_row}]}

@@ -321,8 +321,8 @@ defmodule Nex.RouteDiscoveryTest do
     test "single-segment actions resolve only to Pages.Index" do
       with_tmp_src_path(fn tmp_dir ->
         File.mkdir_p!(Path.join(tmp_dir, "pages/users"))
-        File.write!(Path.join(tmp_dir, "pages/index.ex"), "")
-        File.write!(Path.join(tmp_dir, "pages/users/[id].ex"), "")
+        File.cp!(__ENV__.file, Path.join(tmp_dir, "pages/index.ex"))
+        File.cp!(__ENV__.file, Path.join(tmp_dir, "pages/users/[id].ex"))
 
         Application.put_env(:nex_core, :src_path, tmp_dir)
         Application.put_env(:nex_core, :app_module, "RouteDiscoveryActionScope")
@@ -333,7 +333,16 @@ defmodule Nex.RouteDiscoveryTest do
 
         assert RouteDiscovery.resolve(:action, ["show"]) == :error
 
-        for name <- ["mount", "render", "layout", "head", "module_info", "__info__", "missing"] do
+        for name <- [
+              "mount",
+              "render",
+              "layout",
+              "head",
+              "module_info",
+              "__info__",
+              "missing",
+              "helper"
+            ] do
           assert RouteDiscovery.resolve(:action, [name]) == :error
           assert RouteDiscovery.resolve(:action, ["users", "42", name]) == :error
         end
@@ -344,7 +353,7 @@ defmodule Nex.RouteDiscoveryTest do
       with_tmp_src_path(fn tmp_dir ->
         index = Path.join(tmp_dir, "pages/index.ex")
         File.mkdir_p!(Path.dirname(index))
-        File.write!(index, "")
+        File.cp!(__ENV__.file, index)
         Nex.Config.configure(src_path: tmp_dir, app_module: "RouteDiscoveryActionScope")
         assert {:ok, _, "save", %{}} = RouteDiscovery.resolve(:action, ["save"])
         File.rm!(index)
@@ -370,7 +379,7 @@ defmodule Nex.RouteDiscoveryTest do
     test "explicit actions preserve every dynamic page parameter" do
       with_tmp_src_path(fn tmp_dir ->
         File.mkdir_p!(Path.join(tmp_dir, "pages/users/[id]/posts"))
-        File.write!(Path.join(tmp_dir, "pages/users/[id]/posts/[slug].ex"), "")
+        File.cp!(__ENV__.file, Path.join(tmp_dir, "pages/users/[id]/posts/[slug].ex"))
 
         Application.put_env(:nex_core, :src_path, tmp_dir)
         Application.put_env(:nex_core, :app_module, "RouteDiscoveryActionScope")
@@ -402,6 +411,7 @@ defmodule RouteDiscoveryActionScope.Pages.Index do
   def mount(_req), do: %{}
   def render(_assigns), do: "Home"
   def head(_assigns), do: []
+  def helper(value), do: value
   def save(_req), do: :index
 end
 

@@ -109,7 +109,7 @@ Both catch-all forms must be the final route segment. `[...path]` requires one o
 
 ### Explicit Action Paths
 
-Use a public function such as `def create(req)` for a Page Action. There is no action macro. Keep helpers private with `defp`. Nex reserves `mount`, `render`, `layout`, and `head` for the page lifecycle.
+Use a public function such as `def create(req)` for a Page Action. Name the argument `req` or `_req`, or match `%Nex.Req{}` explicitly. Rename `def create(request)` or `def create(_)` before upgrading. Nex excludes ordinary functions such as `def helper(value)` from the action list. There is no action macro. Keep helpers private with `defp`. Nex reserves `mount`, `render`, `layout`, `head`, `render_mode`, and `paths` for the page lifecycle.
 
 Action paths are resolved from the effective request path — **never rewritten by client JS and never guessed from `Referer`**:
 
@@ -122,6 +122,16 @@ HTMX requests, standard HTML `<form>` submissions, `curl`, and `Nex.Test` theref
 ---
 
 ## 4. Layout & Frontend Protocol
+
+### Rendering and navigation
+
+Pages default to request-time rendering (`:ssr`). For public content, use `def render_mode, do: :static` or `def render_mode, do: {:revalidate, 60}` to allow regeneration after 60 seconds. Dynamic routes in either mode require `paths/0` to return a list of unique maps with string keys matching the route parameters, for example `def paths, do: [%{"slug" => "intro"}]` for `[slug].ex`. Use lists of strings for catch-all values. Unlisted paths return 404.
+
+The interval in `{:revalidate, seconds}` must be a positive integer. The next request after expiry triggers regeneration on that node. Keep personalized content, including flash messages, on SSR pages. See [Static rendering](website/priv/docs/static_rendering.md).
+
+Use `<.link href="/docs">Docs</.link>` for HTMX navigation. Give a persistent element the same unique `id` and `hx-preserve` on both pages. Add `prefetch={true}` to opt into hover or focus prefetch for eligible local static or revalidating pages.
+
+### Layouts
 
 - **HTMX** is the sole official first-class frontend protocol.
 - Page shell uses two-phase convention layouts:
@@ -137,24 +147,32 @@ HTMX requests, standard HTML `<form>` submissions, `curl`, and `Nex.Test` theref
 
 ### State Boundaries
 
-Store and Session use node-local ETS. Restarting the node loses this state.
+Store and Session use node-local ETS by default. To share state, configure every connected node, including the owner, with the same node name atom, for example `Nex.Config.configure(state_node: :"state@host")`. Restarting the owner loses the data.
 
 - `Nex.Store` uses `X-Nex-Page-Id` or the hidden `_nex_page_id` field in ordinary local POST forms. A full refresh creates a new page ID. The previous ETS entry remains until expiry or explicit cleanup. Keep `Nex.Store.update/3` callbacks pure because concurrent writes can cause retries.
 - `Nex.Session` — signed-cookie + server-side ETS session state (persists across navigations).
-- Flash messages persist across redirects in the session. `Nex.Flash.get/1` and `Nex.Flash.peek_all/0` leave them intact. Call `Nex.Flash.pop_all/0` to read and clear all messages.
+- Flash messages survive redirects. Read them with `Nex.Flash.get/1` or `Nex.Flash.peek_all/0` during rendering. Nex clears them after the first successful SSR page GET (HTTP 200 HTML), even if unread. Static pages and prefetch requests leave them intact. Use `Nex.Flash.pop_all/0` to consume them earlier.
 - `Nex.Cookie` — HTTP cookies persisted to response headers.
 - `NexBase` — persistent SQL database (SQLite / PostgreSQL).
 
 ### Configuration Boundary
 
 - **Runtime secrets & deployment settings** (`PORT`, `HOST`, `DATABASE_URL`, `SECRET_KEY_BASE`, etc.): `.env` via `Nex.Env` (never `config/*.exs`).
-- **Application-level framework options** (`plugs`, `rate_limit`, `error_page_module`, `app_module`, `src_path`, `priv_dir`): passed explicitly to `Nex.Supervisor.start_link(opts)` (or `Nex.Config.configure/1`), keeping all framework configuration in one place.
+- **Application-level framework options** (`plugs`, `rate_limit`, `error_page_module`, `app_module`, `src_path`, `priv_dir`, `state_node`): passed explicitly to `Nex.Supervisor.start_link(opts)` (or `Nex.Config.configure/1`), keeping all framework configuration in one place.
 
 ---
 
 ## 6. Verification Guardrails
 
-Inspect routes with `mix nex.routes` or `mix nex.routes --json`. Run `MIX_ENV=prod mix nex.build` to compile the app, validate routes and request contracts, and write a route manifest to the app’s `ebin` directory. Nex 0.5.1 supports request-time rendering. The build does not generate static pages (SSG), perform incremental regeneration (ISR), or automatically package a standalone release.
+Inspect source declarations with `mix nex.routes` or `mix nex.routes --json`. Use `MIX_ENV=prod mix nex.routes --json` to inspect the compiled manifest even when the source tree is absent. Run `mix nex.check` separately to validate the source. Run `MIX_ENV=prod mix nex.build` to compile the app, validate routes and handlers, write the route manifest to the app’s `ebin` directory, and generate static pages. Rebuild with `MIX_ENV=prod mix nex.build` after upgrading or changing routes, actions, or API methods. Older manifests lack the handler lists used for dispatch. Production reads the manifest first and falls back to source discovery when it is absent. Run `MIX_ENV=prod mix release` next to package a standalone OTP release.
 
-- `mix nex.check [--json]` validates discovered routes, HEEx `hx-*` targets, and handler signatures statically.
+Mix can print dependency compilation messages to stdout before the task runs. For scripts, compile separately in the same environment, then capture each JSON document independently. Check the exit status of each command and keep stderr separate.
+
+```sh
+mix compile >&2
+mix do loadpaths --no-compile + nex.check --json > check.json
+mix do loadpaths --no-compile + nex.routes --json > routes.json
+```
+
+- `mix nex.check [--json]` validates discovered routes, HEEx `hx-*` targets, and handler signatures statically. Checks reject literal request arguments such as `def create("todo")` and missing files for literal `hx-get="/static/..."` targets under `priv/static/`.
 - `Nex.Test` executes requests through `Nex.Router` with first-class HTMX/CSRF/session assertions.

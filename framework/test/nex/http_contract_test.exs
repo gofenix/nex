@@ -6,7 +6,7 @@ defmodule Nex.HttpContractTest do
 
   defmodule Pages.Index do
     def render(_), do: "page"
-    def save(_), do: Nex.empty()
+    def save(_req), do: Nex.empty()
   end
 
   defmodule Api.Items.Id do
@@ -16,6 +16,7 @@ defmodule Nex.HttpContractTest do
   end
 
   defmodule Api.Explicit do
+    def delete(_req), do: Nex.empty()
     def head(_), do: Nex.empty() |> Nex.header("x-verb", "head")
     def options(_), do: Nex.empty() |> Nex.header("x-verb", "options")
   end
@@ -37,7 +38,20 @@ defmodule Nex.HttpContractTest do
     for file <- ["pages/index.ex", "api/items/[id].ex", "api/explicit.ex"] do
       path = Path.join(src, file)
       File.mkdir_p!(Path.dirname(path))
-      File.write!(path, "")
+
+      source =
+        case file do
+          "pages/index.ex" ->
+            "defmodule Nex.HttpContractTest.Pages.Index do\n def save(_req), do: Nex.empty()\nend"
+
+          "api/items/[id].ex" ->
+            "defmodule Nex.HttpContractTest.Api.Items.Id do\n def get(req), do: req\n def post(req), do: req\nend"
+
+          "api/explicit.ex" ->
+            "defmodule Nex.HttpContractTest.Api.Explicit do\n def head(req), do: req\n def options(req), do: req\nend"
+        end
+
+      File.write!(path, source)
     end
 
     Nex.Config.configure(src_path: src, app_module: __MODULE__, plugs: [])
@@ -47,6 +61,11 @@ defmodule Nex.HttpContractTest do
       Nex.Config.configure(original)
       Nex.RouteDiscovery.clear_cache()
     end)
+  end
+
+  test "a compiled verb absent from the route declaration is not callable" do
+    conn = delete("/api/explicit") |> assert_status(405)
+    refute String.contains?(hd(get_resp_header(conn, "allow")), "DELETE")
   end
 
   test "rewrites select both the new path and verb" do

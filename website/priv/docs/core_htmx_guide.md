@@ -74,3 +74,30 @@ History restoration can reuse a cached snapshot or request a fresh page.
 A newly rendered page gets a new `page_id`. Preserving a DOM element does
 not preserve `Nex.Store` across page IDs. Use `Nex.Session` for state that
 must survive navigation.
+
+### Optional link helper and prefetching
+
+The imported `<.link>` component renders a standard anchor. Root-relative links use
+HTMX boosting. External links keep native navigation. Prefetching is off by default.
+
+```heex
+<.link href="/account">Account</.link>
+<.link href="/gallery" prefetch={true}>Gallery</.link>
+<.link href="/photos" prefetch={["/static/hero.svg"]}>Photos</.link>
+```
+
+With `prefetch={true}`, hovering or focusing a link to a public static or ISR
+page sends a same-origin GET without credentials or redirects. Nex marks the
+request with `X-Nex-Prefetch: true`. The server can regenerate an expired ISR
+entry and returns 204 without sending a page. The next click requests fresh
+page credentials and uses the server's current HTML. This does not prefetch
+personalized pages. Middleware still runs, so keep GET processing free of
+side effects. Development previews do not persist generated entries.
+
+A list of public paths instead emits browser preload hints for images, CSS,
+or JavaScript under `/static/`. Use this for assets the next page needs immediately.
+
+During full-body boosted navigation Nex synchronizes the CSRF token, description,
+Open Graph metadata and canonical URL. HTMX manages the title and history.
+A cached history entry restores its original page ID. Keep sensitive pages out
+of the HTMX history cache with `hx-history="false"`.

@@ -1,10 +1,6 @@
 defmodule Nex.Validator do
   @moduledoc "Validates request parameters against per-field rules."
 
-  @formats %{
-    email: {~r/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "must be a valid email"},
-    url: {~r/^https?:\/\/.+/, "must be a valid URL"}
-  }
   @type validation_error :: {String.t(), String.t()}
   @type validation_result :: {:ok, map()} | {:error, [validation_error()]}
   @doc "Validates params against a schema and returns all field errors."
@@ -32,10 +28,11 @@ defmodule Nex.Validator do
   defp error(:number, value), do: reject(is_nil(value) or is_number(value), "must be a number")
   defp error(:boolean, value), do: reject(is_nil(value) or is_boolean(value), "must be a boolean")
 
-  for {rule, {pattern, message}} <- @formats do
-    defp error(unquote(rule), value),
-      do: format_error(value, unquote(Macro.escape(pattern)), unquote(message))
-  end
+  defp error(:email, value),
+    do: format_error(value, ~r/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "must be a valid email")
+  defp error(:url, value),
+    do: format_error(value, ~r/^https?:\/\/.+/, "must be a valid URL")
+
   defp error({:format, pattern}, value) when is_binary(pattern),
     do: error({:format, Regex.compile!(pattern)}, value)
   defp error({:format, pattern}, value), do: format_error(value, pattern, "must match format")

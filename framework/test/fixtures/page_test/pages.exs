@@ -1,28 +1,10 @@
+Code.require_file("src/api/health.ex", __DIR__)
+Code.require_file("src/pages/action.ex", __DIR__)
+Code.require_file("src/pages/index.ex", __DIR__)
 Code.require_file("src/api/response.ex", __DIR__)
 Code.require_file("src/pages/invalid_mount.ex", __DIR__)
 Code.require_file("src/pages/users/[id].ex", __DIR__)
 Code.require_file("src/api/users/[id].ex", __DIR__)
-
-defmodule PageTestApp.Pages.Index do
-  use Nex
-
-  def mount(_req), do: %{title: "Home"}
-  def render(assigns), do: {:safe, "<h1>#{assigns.title}</h1>"}
-
-  def increment(_req) do
-    Nex.html("<p>incremented</p>")
-  end
-
-  def redirect_action(_req), do: Nex.redirect("/home")
-
-  def refresh_action(_req), do: Nex.refresh()
-
-  def empty_action(_req), do: Nex.empty()
-
-  def json_action(_req), do: Nex.json(%{ok: true})
-
-  def response_action(req), do: PageTestApp.Api.Response.get(req)
-end
 
 defmodule PageTestApp.Pages.RedirectTest do
   use Nex
@@ -63,32 +45,6 @@ defmodule PageTestApp.Pages.NoMount do
      <FORM method="post" hx-post="/todos"></FORM>
      """}
   end
-end
-
-defmodule PageTestApp.Pages.Action do
-  use Nex
-
-  def mount(_req), do: %{count: 0}
-  def render(assigns), do: "Count: #{assigns.count}"
-
-  def increment(_req) do
-    Nex.html("<p>incremented</p>")
-  end
-
-  def redirect_action(_req), do: Nex.redirect("/home")
-
-  def refresh_action(_req), do: Nex.refresh()
-
-  def empty_action(_req), do: Nex.empty()
-
-  def json_action(_req), do: Nex.json(%{ok: true})
-end
-
-defmodule PageTestApp.Api.Health do
-  use Nex
-
-  def get(_req), do: Nex.json(%{status: "ok"})
-  def post(_req), do: Nex.json(%{created: true}, status: 201)
 end
 
 defmodule PageTestApp.Pages.App do

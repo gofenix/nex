@@ -106,7 +106,7 @@ Nex's directory structure follows "convention over configuration," aiming to eli
 
 Run `mix nex.check` to validate discovered routes, static HTMX targets, and handler signatures. Use `mix nex.check --json` for machine-readable output. A check with errors exits unsuccessfully.
 
-Inspect routes with `mix nex.routes` or `mix nex.routes --json`. Run `MIX_ENV=prod mix nex.build` to compile the app, validate routes and request contracts, and write a route manifest to the app’s `ebin` directory. Nex 0.5.1 supports request-time rendering. The build does not generate static pages (SSG), perform incremental regeneration (ISR), or automatically package a standalone release.
+Inspect source declarations with `mix nex.routes` or `mix nex.routes --json`. Use `MIX_ENV=prod mix nex.routes --json` to inspect the compiled manifest even when the source tree is absent. Run `mix nex.check` separately to validate the source. Run `MIX_ENV=prod mix nex.build` to compile the app, validate routes and request contracts, and write a route manifest to the app’s `ebin` directory. Pages render at request time by default. Opt in to [static generation and incremental regeneration](/docs/static_rendering) for public pages. To create a standalone release, run `MIX_ENV=prod mix release` after the build.
 
 Use `Nex.Test` in ExUnit to send requests through `Nex.Router`. For the Hello World page above, add this test:
 

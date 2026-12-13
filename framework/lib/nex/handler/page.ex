@@ -106,6 +106,31 @@ defmodule Nex.Handler.Page do
     page_id = Nex.Store.generate_page_id()
     Nex.Store.set_page_id(page_id)
     csrf_token = Nex.CSRF.generate_token()
+
+    prefetch = get_req_header(conn, "x-nex-prefetch") == ["true"]
+
+    case Nex.Static.mode(module) do
+      :ssr when prefetch ->
+        send_resp(conn, 204, "")
+
+      :ssr ->
+        render_request(conn, module, path_params, page_id, csrf_token)
+
+      mode ->
+        case Nex.Static.fetch(module, path_params, mode, page_id, csrf_token) do
+          {:ok, _} when prefetch ->
+            send_resp(conn, 204, "")
+
+          {:ok, html} ->
+            conn |> put_resp_header("cache-control", "private, no-store") |> send_html(html)
+
+          :not_found ->
+            Errors.send_error_page(conn, 404, "Page Not Found", nil)
+        end
+    end
+  end
+
+  defp render_request(conn, module, path_params, page_id, csrf_token) do
     req = Nex.Req.from_plug_conn(conn, path_params)
 
     case call_mount(module, req) do
@@ -126,21 +151,35 @@ defmodule Nex.Handler.Page do
     if function_exported?(module, :mount, 1), do: module.mount(req), else: %{}
   end
 
+  @doc false
+  def static_html(module, req, page_id, csrf_token) do
+    case call_mount(module, req) do
+      assigns when is_map(assigns) and not is_struct(assigns) ->
+        page_html(module, assigns, page_id, csrf_token)
+
+      _ ->
+        raise ArgumentError, "Static #{inspect(module)}.mount/1 must return an assigns map"
+    end
+  end
+
   defp render_page(conn, module, assigns, page_id, csrf_token) do
     if function_exported?(module, :render, 1) do
-      assigns = Map.merge(assigns, %{_page_id: page_id, _csrf_token: csrf_token})
-      content = Phoenix.HTML.Safe.to_iodata(module.render(assigns))
-
-      html =
-        Layout.page(module, assigns, content, fn -> build_nex_script(page_id, csrf_token) end)
-
-      conn
-      |> put_resp_content_type("text/html")
-      |> send_resp(200, inject_form_fields(html, csrf_token, page_id))
+      send_html(conn, page_html(module, assigns, page_id, csrf_token))
     else
       send_resp(conn, 500, "Page module missing render/1")
     end
   end
+
+  defp page_html(module, assigns, page_id, csrf_token) do
+    assigns = Map.merge(assigns, %{_page_id: page_id, _csrf_token: csrf_token})
+    content = Phoenix.HTML.Safe.to_iodata(module.render(assigns))
+
+    Layout.page(module, assigns, content, fn -> build_nex_script(page_id, csrf_token) end)
+    |> inject_form_fields(csrf_token, page_id)
+  end
+
+  defp send_html(conn, html),
+    do: conn |> put_resp_content_type("text/html") |> send_resp(200, html)
 
   defp handle_page_action(conn, module, action, path_params) do
     Nex.Store.set_page_id(page_id_from_request(conn))
@@ -188,16 +227,10 @@ defmodule Nex.Handler.Page do
   end
 
   defp build_nex_script(page_id, csrf_token) do
-    base_script = """
-    <script>
-      document.body.dataset.pageId = "#{page_id}";
-      document.body.dataset.csrfToken = "#{csrf_token}";
-      document.body.addEventListener('htmx:configRequest', function(evt) {
-        evt.detail.headers['X-Nex-Page-Id'] = document.body.dataset.pageId;
-        evt.detail.headers['X-CSRF-Token'] = document.body.dataset.csrfToken;
-      });
-    """
-
-    [base_script, if(Nex.Reloader.enabled?(), do: @reload_script, else: ""), "</script>"]
+    Nex.Navigation.script(
+      page_id,
+      csrf_token,
+      if(Nex.Reloader.enabled?(), do: @reload_script, else: "")
+    )
   end
 end

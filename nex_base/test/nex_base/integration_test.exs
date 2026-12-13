@@ -1,6 +1,7 @@
 defmodule NexBase.IntegrationTest do
   use ExUnit.Case, async: false
 
+  import NexBase.TestRepo, only: [mem_conn: 0]
   alias NexBase.Query
 
   setup do
@@ -8,10 +9,6 @@ defmodule NexBase.IntegrationTest do
     Application.delete_env(:nex_base, :repo_config)
     Application.delete_env(:nex_base, :adapter)
     :ok
-  end
-
-  defp mem_conn do
-    NexBase.init(url: "sqlite::memory:", start: true, pool_size: 1)
   end
 
   describe "SQL execution paths" do
@@ -868,8 +865,15 @@ defmodule NexBase.IntegrationTest do
 
     test "init with start: true starts the repo process" do
       conn = NexBase.init(url: "sqlite::memory:", start: true, pool_size: 1)
-      assert conn.adapter == :sqlite
-      assert is_pid(Process.whereis(conn.name)) or is_pid(Process.whereis(NexBase.Repo.SQLite))
+      pid = Process.whereis(conn.name)
+
+      try do
+        assert conn.adapter == :sqlite
+        assert is_pid(pid)
+        assert {:ok, %{rows: [[1]]}} = NexBase.query(conn, "SELECT 1", [])
+      after
+        if pid, do: Supervisor.stop(pid)
+      end
     end
   end
 

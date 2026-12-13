@@ -14,6 +14,12 @@ defmodule Nex.Check do
 
   @doc "Checks a source tree using the configured source path and application module by default."
   def run(opts \\ []) do
+    {report, _inventory} = analyze(opts)
+    report
+  end
+
+  @doc false
+  def analyze(opts) do
     src_path = Keyword.get_lazy(opts, :src_path, &Config.src_path/0)
 
     src_path =
@@ -24,6 +30,7 @@ defmodule Nex.Check do
     app =
       opts |> Keyword.get_lazy(:app_module, &Config.app_module/0) |> Utils.normalize_module_name()
 
+    priv = opts[:priv_dir] || Config.priv_dir() || Path.join(Path.dirname(src_path), "priv")
     pages = scan(src_path, :pages)
     api = scan(src_path, :api)
     components = scan(src_path, :components)
@@ -38,11 +45,20 @@ defmodule Nex.Check do
          file_issues(pages, :pages, page_routes) ++
          file_issues(api, :api, api_routes) ++
          file_issues(components, :components, []) ++
-         hx_issues(pages |> Map.merge(components) |> Map.merge(api), page_routes, api_routes))
+         hx_issues(
+           pages |> Map.merge(components) |> Map.merge(api),
+           page_routes,
+           api_routes,
+           Path.join(priv, "static")
+         ))
       |> Enum.sort_by(&{&1.file, &1.line, &1.code, &1.message})
 
-    %{ok: Enum.all?(issues, &(&1.severity != :error)), routes: routes, issues: issues}
+    report = %{ok: Enum.all?(issues, &(&1.severity != :error)), routes: routes, issues: issues}
+    {report, %{pages: page_routes, api: api_routes}}
   end
+
+  @doc false
+  def inventory(src_path, app, type), do: routes(src_path, app, type, scan(src_path, type))
 
   defp scan(src_path, type) do
     src_path
@@ -76,13 +92,14 @@ defmodule Nex.Check do
           :pages ->
             Map.merge(base, %{
               path: "/" <> segments,
-              actions: names(defs, &RouteDiscovery.action?/1)
+              actions: names(defs, &action_declaration?/1)
             })
 
           :api ->
             Map.merge(base, %{
               path: Path.join("/api", segments),
-              methods: names(defs, &api_verb?/1, &String.upcase/1)
+              methods:
+                names(defs, &(api_verb?(&1.name) and valid_request?(&1.args)), &String.upcase/1)
             })
         end
 
@@ -97,7 +114,7 @@ defmodule Nex.Check do
 
   defp names(defs, filter, transform \\ &Function.identity/1) do
     defs
-    |> Enum.filter(&(accepts_one?(&1.args) and filter.(&1.name)))
+    |> Enum.filter(filter)
     |> Enum.map(&transform.(Atom.to_string(&1.name)))
     |> Enum.uniq()
     |> Enum.sort()
@@ -275,14 +292,29 @@ defmodule Nex.Check do
     end
   end
 
-  defp valid_request?([{:\\, _, _}]), do: false
-  defp valid_request?([arg]), do: not flat_map?(arg)
+  defp action_declaration?(%{name: name, args: [arg]}) do
+    RouteDiscovery.action?(name) and request_pattern?(arg, :action)
+  end
+
+  defp action_declaration?(_), do: false
+
+  defp valid_request?([arg]), do: request_pattern?(arg, :handler)
   defp valid_request?(_), do: false
 
-  defp flat_map?({:%{}, _, _}), do: true
-  defp flat_map?({:=, _, args}), do: Enum.any?(args, &flat_map?/1)
-  defp flat_map?({:\\, _, [pattern, _default]}), do: flat_map?(pattern)
-  defp flat_map?(_), do: false
+  defp request_pattern?({name, _, context}, kind) when is_atom(context) and is_atom(name),
+    do: kind == :handler or name in [:req, :_req]
+
+  defp request_pattern?({:=, _, [left, right]}, kind) do
+    request_pattern?(left, :handler) and request_pattern?(right, :handler) and
+      (request_pattern?(left, kind) or request_pattern?(right, kind))
+  end
+
+  defp request_pattern?({:%, _, [{:__aliases__, _, parts}, {:%{}, _, fields}]}, _) do
+    parts in [[:Nex, :Req], [:"Elixir", :Nex, :Req], [:Req]] and
+      Enum.all?(fields, fn {key, _} -> Map.has_key?(%Nex.Req{}, key) end)
+  end
+
+  defp request_pattern?(_, _), do: false
 
   defp legacy_api_issues(ast, file) do
     {_, issues} =
@@ -364,13 +396,13 @@ defmodule Nex.Check do
 
   defp legacy_branch(body, line), do: legacy_returns(body, line)
 
-  defp hx_issues(files, pages, api) do
+  defp hx_issues(files, pages, api, static_dir) do
     for {file, {:ok, ast}} <- files,
         {method, url, line} <- hx_targets(ast),
         path = target_path(url),
         path not in ["", "__dyn__"],
         segments = path |> String.split("/", trim: true) |> Enum.map(&URI.decode/1),
-        not reachable?(method, segments, pages, api) do
+        not target_exists?(method, segments, pages, api, static_dir) do
       hint =
         if method == "get",
           do: "Use an existing page, static asset, or GET API route.",
@@ -448,10 +480,18 @@ defmodule Nex.Check do
     end
   end
 
+  defp target_exists?("get", ["static" | path], _, _, static_dir) do
+    Enum.all?(path, &(&1 not in [".", ".."] and not String.contains?(&1, ["/", "\\", <<0>>]))) and
+      (Enum.any?(path, &String.contains?(&1, "__dyn__")) or
+         File.regular?(Path.join([static_dir | path])))
+  end
+
+  defp target_exists?(method, segments, pages, api, _),
+    do: reachable?(method, segments, pages, api)
+
   defp reachable?(method, ["api" | path], _pages, api),
     do: String.upcase(method) in (match_entry(api, path, "Api")[:methods] || [])
 
-  defp reachable?("get", ["static" | _], _pages, _api), do: true
   defp reachable?(_, [prefix | _], _, _) when prefix in ["static", "ws"], do: false
   defp reachable?("get", path, pages, _api), do: match_entry(pages, path, "Pages") != nil
 

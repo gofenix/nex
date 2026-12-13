@@ -40,7 +40,7 @@ defmodule Nex.TestHelpersTest do
     for file <- ["pages/index.ex", "api/items.ex"] do
       path = Path.join(src, file)
       File.mkdir_p!(Path.dirname(path))
-      File.write!(path, "")
+      File.cp!(__ENV__.file, path)
     end
 
     Nex.Config.configure(src_path: src, app_module: Nex.TestHelpers)

@@ -20,7 +20,8 @@ The [Nex v0.5.1 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.
 
 ## 3️⃣ CORE CONCEPTS
 *   [Rendering Lifecycle](/docs/core_render_guide) - Flow of initial render and asynchronous updates.
-*   [Action Routing Mechanism](/docs/core_action_guide) - The core innovation of Nex route resolution.
+*   [Static Rendering](/docs/static_rendering) - Choose SSR, build-time HTML, or incremental regeneration.
+*   [Page Actions](/docs/core_action_guide) - Route writes, validate handlers, and show flash messages after redirects.
 *   [State Management Depth](/docs/core_state_guide) - Design philosophy of ephemeral state.
 *   [Environment Config (Env)](/docs/core_env_guide) - Smart root detection and variable loading.
 *   [Declarative Interaction Protocol](/docs/core_htmx_guide) - CSRF protection and Page ID transfer details.

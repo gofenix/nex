@@ -5,7 +5,16 @@ defmodule Nex.RouteDiscovery do
 
   @doc "Page actions are public unary functions other than callbacks and compiler exports."
   def action?(name) when is_atom(name) do
-    name not in [:mount, :render, :layout, :head, :module_info, :behaviour_info] and
+    name not in [
+      :mount,
+      :render,
+      :layout,
+      :head,
+      :paths,
+      :render_mode,
+      :module_info,
+      :behaviour_info
+    ] and
       not String.starts_with?(Atom.to_string(name), ["__", "MACRO-"])
   end
 
@@ -113,9 +122,8 @@ defmodule Nex.RouteDiscovery do
   end
 
   defp load_routes(src_path, app, type) do
-    if Nex.Config.dev?() or File.dir?(src_path),
-      do: discover_routes(src_path, type),
-      else: Nex.RouteManifest.routes(app, type) || []
+    manifest = unless Nex.Config.dev?(), do: Nex.RouteManifest.routes(app, type)
+    manifest || Nex.Check.inventory(src_path, app, type)
   end
 
   @doc "Clears the route and layout caches. Called when files change during development."
@@ -134,6 +142,28 @@ defmodule Nex.RouteDiscovery do
   def resolve(type, path)
 
   def resolve(type, path) when type in [:pages, :api] do
+    with {:ok, module, params, _handlers} <- lookup(type, path), do: {:ok, module, params}
+  end
+
+  def resolve(:action, []), do: resolve(:action, ["index"])
+
+  def resolve(:action, segments) do
+    [action | path] = Enum.reverse(segments)
+
+    with {:ok, module, params, handlers} <- lookup(:pages, :lists.reverse(path)),
+         true <-
+           path != [] or Atom.to_string(module) == "Elixir.#{Nex.Config.app_module()}.Pages.Index",
+         true <- action in handlers,
+         {:ok, atom} <- Nex.Utils.safe_to_existing_atom(action),
+         true <- function_exported?(module, atom, 1),
+         do: {:ok, module, action, params},
+         else: (_ -> :error)
+  end
+
+  @doc false
+  def resolve_api(path), do: lookup(:api, path)
+
+  defp lookup(type, path) do
     app_module = Nex.Config.app_module()
     src_path = Nex.Config.src_path()
     key = {:nex_routes_compiled, src_path, app_module, type}
@@ -142,28 +172,9 @@ defmodule Nex.RouteDiscovery do
       :persistent_term.get(key, nil) || compile_routes(key, src_path, app_module, type)
 
     case static_map do
-      %{^path => module} -> resolved_route(module, %{})
+      %{^path => target} -> resolved_route(target, %{})
       _ -> resolve_dynamic(dynamic_list, path)
     end
-  end
-
-  def resolve(:action, []), do: resolve(:action, ["index"])
-
-  def resolve(:action, [action]) do
-    with {module, %{^action => atom}} <- index_actions(),
-         true <- function_exported?(module, atom, 1),
-         do: {:ok, module, action, %{}},
-         else: (_ -> :error)
-  end
-
-  def resolve(:action, segments) do
-    [action | path] = Enum.reverse(segments)
-
-    with {:ok, module, params} <- resolve(:pages, :lists.reverse(path)),
-         {:ok, atom} <- Nex.Utils.safe_to_existing_atom(action),
-         true <- action?(atom) and function_exported?(module, atom, 1),
-         do: {:ok, module, action, params},
-         else: (_ -> :error)
   end
 
   defp compile_routes(key, src_path, app_module, type) do
@@ -179,11 +190,24 @@ defmodule Nex.RouteDiscovery do
             :error -> {:unresolved, name}
           end
 
+        handlers =
+          case type do
+            :pages ->
+              route.entry.actions
+
+            :api ->
+              for method <- api_methods(),
+                  String.upcase(Atom.to_string(method)) in route.entry.methods,
+                  do: method
+          end
+
+        target = {module, handlers}
+
         if route.param_names == [] do
           path = Enum.map(route.pattern, fn {:static, segment} -> segment end)
-          {Map.put_new(static, path, module), dynamic}
+          {Map.put_new(static, path, target), dynamic}
         else
-          {static, [{route.pattern, module} | dynamic]}
+          {static, [{route.pattern, target} | dynamic]}
         end
       end)
 
@@ -199,38 +223,18 @@ defmodule Nex.RouteDiscovery do
     end
   end
 
-  defp resolved_route({:unresolved, name}, params) do
+  defp resolved_route({{:unresolved, name}, handlers}, params) do
     key = {:nex_routes_module, name}
 
     if module = :persistent_term.get(key, nil) do
-      {:ok, module, params}
+      {:ok, module, params, handlers}
     else
       with {:ok, module} <- Nex.Utils.safe_to_existing_module(name),
-           do: {:ok, cache(key, module), params}
+           do: {:ok, cache(key, module), params, handlers}
     end
   end
 
-  defp resolved_route(module, params), do: {:ok, module, params}
-
-  defp index_actions do
-    app = Nex.Config.app_module()
-    key = {:nex_routes_compiled, Nex.Config.src_path(), app, :index_action}
-    :persistent_term.get(key, nil) || compile_index(key, app)
-  end
-
-  defp compile_index(key, app) do
-    with {:ok, module, %{}} <- resolve(:pages, []),
-         true <- Atom.to_string(module) == "Elixir.#{app}.Pages.Index" do
-      actions =
-        Map.new(
-          for {name, 1} <- module.module_info(:exports),
-              action?(name),
-              do: {Atom.to_string(name), name}
-        )
-
-      cache(key, {module, actions})
-    end
-  end
+  defp resolved_route({module, handlers}, params), do: {:ok, module, params, handlers}
 
   defp cache(key, value) do
     :persistent_term.put(key, value)

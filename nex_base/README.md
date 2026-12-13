@@ -17,7 +17,7 @@ A fluent, Supabase-inspired database query builder for Elixir. Supports **Postgr
 ```elixir
 def deps do
   [
-    {:nex_base, "~> 0.3.0"},
+    {:nex_base, "~> 0.5.1"},
     # Add the driver for your database:
     {:postgrex, "~> 0.19"},       # for PostgreSQL
     # {:ecto_sqlite3, "~> 0.17"}, # for SQLite

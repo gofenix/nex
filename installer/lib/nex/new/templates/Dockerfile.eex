@@ -1,4 +1,4 @@
-FROM elixir:1.18-alpine
+FROM elixir:1.18-alpine AS builder
 RUN apk add --no-cache build-base git openssl ncurses-libs
 WORKDIR /app
 ENV MIX_ENV=prod
@@ -7,8 +7,12 @@ RUN mix local.hex --force && mix local.rebar --force
 COPY mix.exs mix.lock* ./
 RUN mix deps.get --only prod && mix deps.compile
 
-# Keep src available for route discovery at startup.
 COPY . .
-RUN MIX_ENV=prod mix nex.build
+RUN mix nex.build && mix release
+
+FROM alpine:latest
+RUN apk add --no-cache libstdc++ openssl ncurses-libs ca-certificates
+WORKDIR /app
+COPY --from=builder /app/_build/prod/rel/<%= @app_name %> ./
 EXPOSE 4000
-CMD ["mix", "nex.start"]
+CMD ["bin/<%= @app_name %>", "start"]

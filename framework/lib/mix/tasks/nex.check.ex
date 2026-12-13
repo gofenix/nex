@@ -20,7 +20,7 @@ defmodule Mix.Tasks.Nex.Check do
 
     result = Nex.Check.run(app_module: app)
 
-    if opts[:json], do: Mix.shell().info(Jason.encode!(result, pretty: true)), else: print(result)
+    Mix.Tasks.Nex.Routes.print(result, opts[:json])
 
     unless result.ok do
       errors = Enum.count(result.issues, &(&1.severity == :error))
@@ -40,22 +40,4 @@ defmodule Mix.Tasks.Nex.Check do
   end
 
   defp compile(_), do: Mix.Task.run("compile")
-
-  defp print(result) do
-    for route <- result.routes.pages do
-      actions =
-        if route.actions == [], do: "", else: " (actions: #{Enum.join(route.actions, ", ")})"
-
-      Mix.shell().info("PAGE #{route.path}  #{route.module}#{actions}")
-    end
-
-    for route <- result.routes.api do
-      Mix.shell().info("API  #{route.path}  #{route.module}  #{Enum.join(route.methods, ", ")}")
-    end
-
-    for issue <- result.issues do
-      location = if issue.line, do: "#{issue.file}:#{issue.line}", else: issue.file
-      Mix.shell().info("#{location} [#{issue.code}] #{issue.message}")
-    end
-  end
 end

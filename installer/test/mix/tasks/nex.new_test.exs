@@ -66,8 +66,9 @@ defmodule Mix.Tasks.Nex.NewTest do
     assert dockerfile =~
              "COPY mix.exs mix.lock* ./\nRUN mix deps.get --only prod && mix deps.compile"
 
-    assert dockerfile =~ "COPY . .\nRUN MIX_ENV=prod mix nex.build"
-    assert dockerfile =~ ~s(CMD ["mix", "nex.start"])
+    assert dockerfile =~ "COPY . .\nRUN mix nex.build && mix release"
+    assert dockerfile =~ "COPY --from=builder /app/_build/prod/rel/production_app ./"
+    assert dockerfile =~ ~s(CMD ["bin/production_app", "start"])
 
     for pattern <- ~w(.env .env.* db/*.db* test/ deps/ _build/ .agents/) do
       assert pattern in ignore

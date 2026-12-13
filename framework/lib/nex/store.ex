@@ -34,50 +34,44 @@ defmodule Nex.Store do
   def clear_process_dictionary, do: Process.delete(@page_id_key)
   @doc "Get value from page store"
   def get(key, default \\ nil) do
-    with {_, data, _} <- current_row(), do: Map.get(data, key, default), else: (nil -> default)
+    id = get_page_id()
+
+    StateTable.run(@table, fn ->
+      Map.get(StateTable.data(StateTable.lookup(@table, id)), key, default)
+    end)
   end
 
   @doc "Put value into page store"
-  def put(key, value) do
-    id = get_page_id()
-    StateTable.ensure(@table)
-    StateTable.put(@table, id, StateTable.lookup(@table, id), key, value, &expiry/0)
-  end
+  def put(key, value), do: update(key, nil, fn _ -> value end)
 
   @doc "Atomically updates a value. The callback must be pure because contention can retry it."
   def update(key, default, fun) do
-    id = get_page_id()
-    StateTable.ensure(@table)
-    update_row(id, key, default, fun)
-  end
-
-  defp update_row(id, key, default, fun) do
-    row = StateTable.lookup(@table, id)
-    data = StateTable.data(row)
-    value = fun.(Map.get(data, key, default))
-
-    if StateTable.write(@table, row, {id, Map.put(data, key, value), expiry()}),
-      do: value,
-      else: update_row(id, key, default, fun)
+    StateTable.change(@table, get_page_id(), @default_ttl, fn data ->
+      value = fun.(Map.get(data, key, default))
+      {:write, Map.put(data, key, value), value}
+    end)
   end
 
   @doc "Delete value from page store"
   def delete(key) do
-    StateTable.delete(@table, current_row(), key, &expiry/0)
-    :ok
+    StateTable.change(@table, get_page_id(), @default_ttl, fn data ->
+      if Map.has_key?(data, key), do: {:write, Map.delete(data, key), :ok}, else: {:keep, :ok}
+    end)
   end
 
   @doc "Delete all state for a page"
   def clear_page(page_id) do
-    StateTable.ensure(@table)
-    :ets.delete(@table, page_id)
+    StateTable.run(@table, fn -> :ets.delete(@table, page_id) end)
     :ok
   end
 
   @impl true
   def init(_opts) do
-    StateTable.ensure(@table)
-    schedule_cleanup()
+    if StateTable.local?() do
+      StateTable.ensure(@table)
+      schedule_cleanup()
+    end
+
     {:ok, %{table: @table}}
   end
 
@@ -91,15 +85,6 @@ defmodule Nex.Store do
   @impl true
   def handle_info(_msg, state), do: {:noreply, state}
 
-  defp current_row do
-    StateTable.lookup(@table, get_page_id())
-  rescue
-    ArgumentError ->
-      StateTable.ensure(@table)
-      StateTable.lookup(@table, get_page_id())
-  end
-
-  defp expiry, do: System.system_time(:millisecond) + @default_ttl
   defp schedule_cleanup, do: Process.send_after(self(), :cleanup, @cleanup_interval)
 
   defp cleanup_expired do

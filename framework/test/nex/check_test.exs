@@ -10,6 +10,8 @@ defmodule Nex.CheckTest do
   end
 
   test "reports routes and checks static and interpolated HTMX targets", %{src: src} do
+    write(src, "priv/static/demo.css", "body {}")
+
     index =
       write(src, "pages/index.ex", ~S'''
       defmodule Demo.Pages.Index do
@@ -281,7 +283,7 @@ defmodule Nex.CheckTest do
       def mount(_), do: %{}
       def layout(_), do: :none
       def head(_), do: []
-      def create(_), do: Nex.empty()
+      def create(_req), do: Nex.empty()
       defp helper(_), do: Nex.empty()
     end
     defmodule Demo.Shared do
@@ -317,7 +319,46 @@ defmodule Nex.CheckTest do
     assert Enum.all?(issues, &(&1.message =~ "reserved"))
   end
 
-  defp check(src), do: Nex.Check.run(src_path: src, app_module: Demo)
+  test "handlers reject incompatible patterns and do not expose public helpers", %{src: src} do
+    write(src, "pages/index.ex", ~S'''
+    defmodule Demo.Pages.Index do
+      def mount(:bad), do: %{}
+      def mount("bad"), do: %{}
+      def render(_), do: ~S(<a hx-get="/static/absent.zzz">Absent</a>)
+      def create(req), do: Nex.json(req.body)
+      def typed(%Nex.Req{}), do: Nex.empty()
+      def helper(value), do: value
+      def save("bad"), do: Nex.empty()
+      def remove(%URI{}), do: Nex.empty()
+      def paths(_req), do: []
+      def render_mode(_req), do: :static
+    end
+    ''')
+
+    write(src, "api/hello.ex", """
+    defmodule Demo.Api.Hello do
+      def get(:bad), do: Nex.empty()
+      def get("bad"), do: Nex.empty()
+      def post(123), do: Nex.empty()
+      def put([_]), do: Nex.empty()
+      def patch(%Nex.Req{} = req), do: Nex.json(req.body)
+    end
+    """)
+
+    assert %{ok: false, routes: routes, issues: issues} = check(src)
+    assert [%{actions: ["create", "typed"]}] = routes.pages
+    assert [%{methods: ["PATCH"]}] = routes.api
+
+    assert Enum.frequencies_by(issues, & &1.code) == %{
+             invalid_api_arity: 4,
+             invalid_mount_signature: 2,
+             invalid_action_signature: 2,
+             broken_hx_target: 1
+           }
+  end
+
+  defp check(src),
+    do: Nex.Check.run(src_path: src, app_module: Demo, priv_dir: Path.join(src, "priv"))
 
   defp write(src, relative, code) do
     path = Path.join(src, relative)

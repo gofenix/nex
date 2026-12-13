@@ -12,35 +12,62 @@ defmodule Nex.Session do
   @doc "Gets a value from the current session."
   def get(key, default \\ nil), do: table_get(session_id(), key, default)
   @doc "Puts a value into the current session."
-  def put(key, value) do
-    session_id = get_or_create_session_id()
-    ensure_table()
-    put_value(session_id, StateTable.lookup(@table, session_id), key, value)
-  end
-  @doc "Updates a value in the current session using a function."
+  def put(key, value), do: update(key, nil, fn _ -> value end)
+
+  @doc "Atomically updates a session value. The pure callback may run more than once."
   def update(key, default, fun) do
-    session_id = session_id()
-    row = current_row(session_id)
-    value = fun.(Map.get(StateTable.data(row), key, default))
     id = get_or_create_session_id()
-    ensure_table()
-    row = if id == session_id, do: row, else: StateTable.lookup(@table, id)
-    put_value(id, row, key, value)
+
+    value =
+      StateTable.change(@table, id, ttl_ms(), fn data ->
+        value = fun.(Map.get(data, key, default))
+        {:write, Map.put(data, key, value), value}
+      end)
+
+    mark_dirty()
+    value
   end
+
   @doc "Deletes a key from the current session."
   def delete(key) do
-    if StateTable.delete(@table, current_row(session_id()), key, &expiry/0), do: mark_dirty()
+    pop(key, nil)
     :ok
   end
+
+  @doc false
+  def pop(key, default) do
+    if id = session_id() do
+      result =
+        StateTable.change(@table, id, ttl_ms(), fn data ->
+          case Map.fetch(data, key) do
+            {:ok, value} -> {:write, Map.delete(data, key), {:removed, value}}
+            :error -> {:keep, :missing}
+          end
+        end)
+
+      case result do
+        {:removed, value} ->
+          mark_dirty()
+          value
+
+        :missing ->
+          default
+      end
+    else
+      default
+    end
+  end
+
   @doc "Clears all data from the current session and deletes the session cookie."
   def clear do
     session_id = session_id()
+
     if session_id do
-      ensure_table()
-      :ets.delete(@table, session_id)
+      StateTable.run(@table, fn -> :ets.delete(@table, session_id) end)
       Nex.Cookie.delete(@cookie_name)
       clear_process_state()
     end
+
     :ok
   end
 
@@ -49,6 +76,7 @@ defmodule Nex.Session do
   @doc "Loads the session from the cookie. Called by `Nex.Handler` at request start."
   def load_from_conn(%Plug.Conn{cookies: %Plug.Conn.Unfetched{}} = conn),
     do: conn |> Plug.Conn.fetch_cookies() |> load_from_conn()
+
   def load_from_conn(conn) do
     cookie = Map.get(conn.cookies, @cookie_name)
     Process.put(@session_id_key, if(cookie, do: verify_session_cookie(cookie)))
@@ -59,15 +87,19 @@ defmodule Nex.Session do
   @doc "Persists the session cookie if a session was created or modified. Called by `Nex.Handler` before sending the response."
   def persist_to_conn(conn) do
     session_id = Process.get(@session_id_key)
+
     if session_id && Process.get(@dirty_key, true) do
       signed = Token.sign(Token.secret(:session), @salt, session_id)
+
       Nex.Cookie.put(@cookie_name, signed,
         max_age: ttl(),
         secure: Application.get_env(:nex_core, :session_secure_cookie, false)
       )
     end
+
     conn
   end
+
   @doc "Clears session state from the process dictionary. Called after response is sent."
   def clear_process_state do
     Process.delete(@dirty_key)
@@ -75,46 +107,47 @@ defmodule Nex.Session do
   end
 
   @doc false
-  def ensure_table, do: StateTable.ensure(@table)
-  defp current_row(nil), do: nil
-  defp current_row(session_id) do
-    ensure_table()
-    StateTable.lookup(@table, session_id)
+  def ensure_table do
+    if StateTable.local?(), do: StateTable.ensure(@table)
   end
+
   defp table_get(nil, _key, default), do: default
-  defp table_get(session_id, key, default) do
-    ensure_table()
-    now = System.system_time(:millisecond)
-    with {^session_id, data, expires_at} = row <- StateTable.lookup(@table, session_id, now),
-         {:ok, value} <- Map.fetch(data, key) do
-      new_expiry = now + ttl_ms()
-      if new_expiry != expires_at do
-        StateTable.write(@table, row, {session_id, data, new_expiry})
+
+  defp table_get(id, key, default) do
+    ttl = ttl_ms()
+
+    StateTable.run(@table, fn ->
+      now = System.system_time(:millisecond)
+
+      with {^id, data, expires_at} = row <- StateTable.lookup(@table, id, now),
+           {:ok, value} <- Map.fetch(data, key) do
+        if now + ttl != expires_at do
+          StateTable.write(@table, row, {id, data, now + ttl})
+        end
+
+        value
+      else
+        _ -> default
       end
-      value
-    else
-      _ -> default
-    end
+    end)
   end
-  defp put_value(id, row, key, value) do
-    StateTable.put(@table, id, row, key, value, &expiry/0)
-    mark_dirty()
-    value
-  end
+
   defp mark_dirty, do: Process.put(@dirty_key, true)
   defp ttl, do: Application.get_env(:nex_core, :session_ttl, @default_ttl_seconds)
   defp ttl_ms, do: ttl() * 1000
-  defp expiry, do: System.system_time(:millisecond) + ttl_ms()
+
   defp get_or_create_session_id do
     case Process.get(@session_id_key) do
       nil ->
         id = Nex.Utils.generate_token()
         Process.put(@session_id_key, id)
         id
+
       id ->
         id
     end
   end
+
   defp verify_session_cookie(cookie) do
     case Token.verify(Token.secret(:session), @salt, cookie, ttl()) do
       {:ok, id} when is_binary(id) -> id

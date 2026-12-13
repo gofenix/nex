@@ -19,20 +19,14 @@ defmodule NexBase.Repo.SQLiteTest do
     end
 
     test "start_link with name option" do
-      unique_name = :"test_sqlite_#{:rand.uniform(99999)}"
-      Application.put_env(:nex_base, unique_name, database: ":memory:")
-
-      {:ok, pid} = SQLite.start_link(name: unique_name)
-      assert is_pid(pid)
-      Process.exit(pid, :shutdown)
+      pid = start_supervised!({SQLite, name: :named_sqlite, database: ":memory:", pool_size: 1})
+      assert Process.whereis(:named_sqlite) == pid
     end
 
-    @tag :skip
     test "can execute raw SQL after starting" do
-      unique_name = :"test_sqlite2_#{:rand.uniform(99999)}"
-      Application.put_env(:nex_base, unique_name, database: ":memory:")
-
-      {:ok, _pid} = SQLite.start_link(name: unique_name)
+      # Each SQLite in-memory connection has its own database.
+      unique_name = :raw_sqlite
+      start_supervised!({SQLite, name: unique_name, database: ":memory:", pool_size: 1})
 
       # Create table
       result =

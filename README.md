@@ -30,11 +30,13 @@
  - a batteries-included enterprise platform
  - the best fit for complex SPAs
  
-## Nex 0.5.1 (unreleased)
+## Nex 0.5.1 (source checkout)
 
-This checkout targets 0.5.1. The Hex quick start below installs the published installer. See the [migration notes for 0.5.0 apps](website/priv/docs/release_notes.md) before upgrading.
+This checkout targets 0.5.1. The Hex quick start below may install a different version. See the [migration notes for 0.5.0 apps](website/priv/docs/release_notes.md) before upgrading.
 
-Inspect routes with `mix nex.routes` or `mix nex.routes --json`. Run `MIX_ENV=prod mix nex.build` to compile the app, validate routes and request contracts, and write a route manifest to the app’s `ebin` directory. Nex 0.5.1 supports request-time rendering. The build does not generate static pages (SSG), perform incremental regeneration (ISR), or automatically package a standalone release.
+Pages default to SSR. See [Static rendering](website/priv/docs/static_rendering.md) for build-time HTML and request-driven regeneration.
+
+Inspect source declarations with `mix nex.routes` or `mix nex.routes --json`. Use `MIX_ENV=prod mix nex.routes --json` to inspect the compiled manifest even when the source tree is absent. Run `mix nex.check` separately to validate the source. Run `MIX_ENV=prod mix nex.build` to compile the app, validate routes and handlers, write the route manifest to the app’s `ebin` directory, and generate static pages. Production reads the manifest first and falls back to source discovery when it is absent. Run `MIX_ENV=prod mix release` next to package a standalone OTP release.
 
 ## Quick Start
 
@@ -84,7 +86,7 @@ mix nex.new my_app --starter saas
  
  - File-based routing from `src/pages/`
  - Dynamic segments like `[id]` and `[slug]`. Both catch-all forms must be the final route segment. `[...path]` requires one or more segments. `[[...path]]` accepts zero or more.
- - Use a public function such as `def create(req)` for a Page Action. There is no action macro. Keep helpers private with `defp`. Nex reserves `mount`, `render`, `layout`, and `head` for the page lifecycle.
+ - Use a public function such as `def create(req)` for a Page Action. Name the argument `req` or `_req`, or match `%Nex.Req{}` explicitly. Rename `def create(request)` or `def create(_)` before upgrading. Nex excludes ordinary functions such as `def helper(value)` from the action list. There is no action macro. Keep helpers private with `defp`. Nex reserves `mount`, `render`, `layout`, `head`, `render_mode`, and `paths` for the page lifecycle.
  - Optional `head(assigns)` returns HEEx for the document head.
  
  ### HTMX and SSR
@@ -92,7 +94,7 @@ mix nex.new my_app --starter saas
 - HTML-first rendering with HEEx templates
 - HTMX integration out of the box (`Nex.HTMX` helpers for inspecting requests and controlling swaps, history, and events)
 - CSRF protection for Page Actions. Local POST forms carry hidden `_csrf_token` and `_nex_page_id` fields.
-- Partial updates without SPA plumbing
+- Use `<.link href="/docs">Docs</.link>` for HTMX navigation. Give a persistent element the same unique `id` and `hx-preserve` on both pages. Add `prefetch={true}` to opt into hover or focus prefetch for eligible local static or revalidating pages.
  
  ### APIs and Realtime
  
@@ -100,14 +102,14 @@ mix nex.new my_app --starter saas
  - Shared response constructors and `Nex.Handler.Responder` for HTML, JSON, redirects, and streams
  - Native SSE streaming with `Nex.stream/1`
  - WebSocket support for user-defined handlers
- - Shared request-time helpers for cookies, session, and flash
+ - Store and Session use local ETS by default. Set `state_node` to the same owner node name atom on every node to share state. Flash messages survive redirects until the first successful SSR page GET.
  
  ### Developer Experience
 
  - Unified `use Nex` entry point
  - Low-boilerplate layouts and page modules
  - `AGENTS.md` bootstrap plus a project-local `SKILL.md` for AI assistants
- - `mix nex.check` validates routes, HTMX targets, and handler signatures. Use `--json` for machine-readable results.
+ - `mix nex.check` validates routes, HTMX targets, and handler signatures. Checks reject literal request arguments such as `def create("todo")` and missing files for literal `hx-get="/static/..."` targets under `priv/static/`. Use `--json` for machine-readable results.
  - `Nex.Test` exercises requests through `Nex.Router`.
  - Built-in static file serving
  - Example gallery and product-shaped apps in the same repository

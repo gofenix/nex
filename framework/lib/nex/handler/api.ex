@@ -12,13 +12,13 @@ defmodule Nex.Handler.Api do
   def handle(conn, method, path), do: route(conn, method, path)
 
   defp route(conn, method, path) do
-    case Nex.RouteDiscovery.resolve(:api, path) do
-      {:ok, module, params} -> handle_endpoint(conn, method, module, params)
+    case Nex.RouteDiscovery.resolve_api(path) do
+      {:ok, module, params, methods} -> handle_endpoint(conn, method, module, params, methods)
       :error -> Errors.send_json_error(conn, 404, "Not Found")
     end
   end
 
-  defp handle_endpoint(conn, method, module, path_params) do
+  defp handle_endpoint(conn, method, module, path_params, methods) do
     case Plug.Conn.get_req_header(conn, "x-nex-page-id") do
       [id | _] ->
         Nex.Store.set_page_id(id)
@@ -30,10 +30,9 @@ defmodule Nex.Handler.Api do
         end
     end
 
-    method =
-      if method == :head and not function_exported?(module, :head, 1), do: :get, else: method
+    method = if method == :head and :head not in methods, do: :get, else: method
 
-    if method in Nex.RouteDiscovery.api_methods() and function_exported?(module, method, 1) do
+    if method in methods and function_exported?(module, method, 1) do
       req = Nex.Req.from_plug_conn(conn, path_params)
 
       req =
@@ -43,8 +42,7 @@ defmodule Nex.Handler.Api do
     else
       allowed =
         Enum.filter(Nex.RouteDiscovery.api_methods(), fn verb ->
-          verb == :options or function_exported?(module, verb, 1) or
-            (verb == :head and function_exported?(module, :get, 1))
+          verb == :options or verb in methods or (verb == :head and :get in methods)
         end)
 
       allow = Enum.map_join(allowed, ", ", &String.upcase(Atom.to_string(&1)))

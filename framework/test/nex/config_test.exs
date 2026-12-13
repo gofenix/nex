@@ -4,7 +4,17 @@ defmodule Nex.ConfigTest do
   alias Nex.Config
 
   setup do
-    keys = [:app_module, :src_path, :env, :priv_dir, :plugs, :rate_limit, :error_page_module]
+    keys = [
+      :app_module,
+      :src_path,
+      :env,
+      :priv_dir,
+      :plugs,
+      :rate_limit,
+      :error_page_module,
+      :state_node
+    ]
+
     original = Map.new(keys, &{&1, Application.fetch_env(:nex_core, &1)})
 
     on_exit(fn ->
@@ -18,6 +28,22 @@ defmodule Nex.ConfigTest do
   end
 
   describe "configure/1" do
+    test "validates state node before applying any options" do
+      Config.configure(state_node: nil, plugs: [])
+      assert Config.state_node() == nil
+
+      for invalid <- [true, "state@host", :host, :nonode@nohost] do
+        assert_raise ArgumentError, ~r/state_node/, fn ->
+          Config.configure(plugs: [ExampleApp.Auth], state_node: invalid)
+        end
+
+        assert Config.plugs() == []
+      end
+
+      Config.configure(state_node: :state@host)
+      assert Config.state_node() == :state@host
+    end
+
     test "sets every supported option and preserves options not supplied" do
       assert :ok =
                Config.configure(

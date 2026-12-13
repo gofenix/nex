@@ -1,5 +1,6 @@
 defmodule NexBaseTest do
-  use ExUnit.Case
+  use ExUnit.Case, async: false
+  import NexBase.TestRepo, only: [mem_conn: 0]
   alias NexBase.{Query, Conn}
 
   setup do
@@ -686,20 +687,20 @@ defmodule NexBaseTest do
     end
 
     test "run! returns data directly (bang variant)" do
-      conn = NexBase.init(url: "sqlite::memory:", start: true, pool_size: 1)
+      conn = mem_conn()
       NexBase.query!(conn, "CREATE TABLE helpers_test (id INTEGER PRIMARY KEY, name TEXT)", [])
       result = conn |> NexBase.from("helpers_test") |> NexBase.run!()
       assert is_list(result)
     end
 
     test "maybe_one returns nil for empty result" do
-      conn = NexBase.init(url: "sqlite::memory:", start: true, pool_size: 1)
+      conn = mem_conn()
       NexBase.query!(conn, "CREATE TABLE empty_test (id INTEGER PRIMARY KEY)", [])
       assert conn |> NexBase.from("empty_test") |> NexBase.maybe_one() == nil
     end
 
     test "one! raises when no rows" do
-      conn = NexBase.init(url: "sqlite::memory:", start: true, pool_size: 1)
+      conn = mem_conn()
       NexBase.query!(conn, "CREATE TABLE one_test (id INTEGER PRIMARY KEY)", [])
 
       assert_raise RuntimeError, ~r/Expected exactly one row/, fn ->
@@ -708,7 +709,7 @@ defmodule NexBaseTest do
     end
 
     test "stream returns rows as list" do
-      conn = NexBase.init(url: "sqlite::memory:", start: true, pool_size: 1)
+      conn = mem_conn()
       NexBase.query!(conn, "CREATE TABLE stream_test (id INTEGER PRIMARY KEY, name TEXT)", [])
       NexBase.query!(conn, "INSERT INTO stream_test (id, name) VALUES (1, 'a')", [])
       result = conn |> NexBase.from("stream_test") |> NexBase.stream()
@@ -838,7 +839,7 @@ defmodule NexBaseTest do
     end
 
     test "single() unwraps a single row at run time" do
-      conn = NexBase.init(url: "sqlite::memory:", start: true, pool_size: 1)
+      conn = mem_conn()
       NexBase.query!(conn, "CREATE TABLE single_test (id INTEGER PRIMARY KEY, name TEXT)", [])
       NexBase.query!(conn, "INSERT INTO single_test (id, name) VALUES (1, 'alice')", [])
       result = conn |> NexBase.from("single_test") |> NexBase.single() |> NexBase.run()
@@ -846,21 +847,21 @@ defmodule NexBaseTest do
     end
 
     test "single() returns error when 0 rows" do
-      conn = NexBase.init(url: "sqlite::memory:", start: true, pool_size: 1)
+      conn = mem_conn()
       NexBase.query!(conn, "CREATE TABLE empty_single (id INTEGER PRIMARY KEY)", [])
       result = conn |> NexBase.from("empty_single") |> NexBase.single() |> NexBase.run()
       assert {:error, _} = result
     end
 
     test "maybe_single() returns nil when 0 rows" do
-      conn = NexBase.init(url: "sqlite::memory:", start: true, pool_size: 1)
+      conn = mem_conn()
       NexBase.query!(conn, "CREATE TABLE empty_ms (id INTEGER PRIMARY KEY)", [])
       result = conn |> NexBase.from("empty_ms") |> NexBase.maybe_single() |> NexBase.run()
       assert {:ok, nil} = result
     end
 
     test "maybe_single() unwraps a single row" do
-      conn = NexBase.init(url: "sqlite::memory:", start: true, pool_size: 1)
+      conn = mem_conn()
       NexBase.query!(conn, "CREATE TABLE ms_test (id INTEGER PRIMARY KEY, name TEXT)", [])
       NexBase.query!(conn, "INSERT INTO ms_test (id, name) VALUES (1, 'bob')", [])
       result = conn |> NexBase.from("ms_test") |> NexBase.maybe_single() |> NexBase.run()
@@ -1004,7 +1005,7 @@ defmodule NexBaseTest do
     end
 
     test "schema/1 returns a conn-scoped builder" do
-      conn = NexBase.init(url: "sqlite::memory:", start: true, pool_size: 1)
+      conn = mem_conn()
       scoped = conn |> NexBase.schema("private")
       assert is_function(scoped, 1)
       q = scoped.("users")
@@ -1063,7 +1064,7 @@ defmodule NexBaseTest do
 
   describe "Supabase parity: insert + select returns rows" do
     test "insert with .select() returns the inserted row" do
-      conn = NexBase.init(url: "sqlite::memory:", start: true, pool_size: 1)
+      conn = mem_conn()
       NexBase.query!(conn, "CREATE TABLE ins_ret (id INTEGER PRIMARY KEY, name TEXT)", [])
 
       result =

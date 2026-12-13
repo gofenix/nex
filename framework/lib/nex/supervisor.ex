@@ -7,9 +7,11 @@ defmodule Nex.Supervisor do
     Nex.Config.configure(opts)
     Supervisor.start_link(__MODULE__, :ok, name: __MODULE__)
   end
+
   @impl true
   def init(_opts) do
-    Nex.Session.ensure_table()
+    Nex.StateTable.ensure(:nex_static_cache)
+    if Nex.StateTable.local?(), do: Nex.Session.ensure_table()
     children = [{Phoenix.PubSub, name: Nex.PubSub}, Nex.Store, Nex.SessionCleaner, Nex.Reloader]
     Supervisor.init(children, strategy: :one_for_one)
   end

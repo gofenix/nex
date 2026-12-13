@@ -5,6 +5,16 @@ All notable changes to the Nex framework will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Nex 0.5.1] - 2026-12-13
+
+### Added
+
+- Add templates for building standalone OTP releases.
+
+### Changed
+
+- Capture the installer version at compile time so generated projects use matching Nex Core and Nex Base dependency requirements.
+
 ## [Nex 0.5.0] - 2026-12-07
 
 ### Changed

@@ -3,20 +3,28 @@ defmodule <%= @module_name %>.Application do
 
   @impl true
   def start(_type, _args) do
+    release? = System.get_env("RELEASE_NAME") == "<%= @app_name %>"
     opts = [strategy: :one_for_one, name: <%= @module_name %>.Supervisor]
 <%= if @saas? do %>
-    Nex.Env.init()
+    unless release?, do: Nex.Env.init()
     <%= @module_name %>.Data.ensure_database_dir!()
     Nex.Config.configure(plugs: [<%= @module_name %>.Plugs.RequireAuth])
     conn = NexBase.init(url: Nex.Env.get(:database_url, "<%= @database_url %>"),
                         ssl: Nex.Env.get_boolean(:database_ssl, false), prepare: :unnamed)
-    with {:ok, _pid} = started <- Supervisor.start_link([{NexBase.Repo, conn}], opts) do
+    children = [{NexBase.Repo, conn}]
+<% else %>
+    children = []
+<% end %>
+    with {:ok, pid} = started <- Supervisor.start_link(children, opts) do
+<%= if @saas? do %>
       <%= @module_name %>.Data.ensure_schema!()
+<% end %>
+      # Mix tasks own the listener outside the release.
+      if release? do
+        {:ok, _} = Supervisor.start_child(pid, {Nex.Server, app_module: <%= @module_name %>})
+      end
+
       started
     end
-<% else %>
-    # Add app processes here. mix nex.dev and mix nex.start start Nex.
-    Supervisor.start_link([], opts)
-<% end %>
   end
 end

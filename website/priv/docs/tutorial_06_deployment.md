@@ -1,40 +1,43 @@
 # Deployment
 
-Nex applications are standard Elixir applications, and we recommend containerized deployment for running on various platforms.
+Both starters include a Dockerfile and an OTP application that starts HTTP in a release. Replace `my_nex_app` below with your generated application name.
 
-## 🐳 Docker Deployment (Recommended)
+## Build a standalone release
 
-Every project created with `mix nex.new` includes an optimized `Dockerfile`.
+Build on the same operating system and CPU architecture as the target, with compatible system libraries.
 
-1.  **Build the Image**:
-    ```bash
-    docker build -t my_nex_app .
-    ```
+```bash
+export MIX_ENV=prod
+mix deps.get --only prod
+mix nex.build
+mix release
+```
 
-2.  **Run the Container**:
-    ```bash
-    docker run -p 4000:4000 -e SECRET_KEY_BASE=your_secret my_nex_app
-    ```
+Run `mix nex.build` before packaging each release. It validates routes, compiles the route manifest and generates HTML for static pages. Place public assets in `priv/static/` before the build. For example, `priv/static/logo.svg` is served at `/static/logo.svg`.
 
-## 🚀 Cloud Platform Deployment
+Deploy the entire `_build/prod/rel/my_nex_app/` directory. It includes the Erlang runtime and compiled modules. You can start it without Mix, the project source tree or a separate Elixir installation.
 
-### Railway (Fastest)
-1.  Connect your GitHub repository.
-2.  Railway will automatically detect the `Dockerfile` and start building.
-3.  Add `SECRET_KEY_BASE` in the environment variables (generate one with `mix phx.gen.secret`).
+## Start the server
 
-### Fly.io
-1.  Install `flyctl`.
-2.  Run `fly launch`.
-3.  Fly.io will automatically detect the Elixir project and guide you through deployment.
+Generate a secret once with `openssl rand -hex 32` and store it in your deployment platform's secret manager. Supply the same `SECRET_KEY_BASE` to every instance and keep it stable across restarts. From the deployed directory, run:
 
-### Render
-1.  Create a new "Web Service."
-2.  Connect your repository and choose "Docker" as the environment.
-3.  Configure the port to 4000.
+```bash
+HOST=0.0.0.0 PORT=4000 bin/my_nex_app start
+```
 
-## 📋 Deployment Checklist
+These are the default listener settings. Set `HOST=127.0.0.1` to restrict access to the local machine. The generated application starts `Nex.Server` under its supervisor when the release launcher sets `RELEASE_NAME`. During local development, `mix nex.dev` and `mix nex.start` manage the listener themselves.
 
-*   [ ] **SECRET_KEY_BASE**: Ensure this secret is set in the environment variables.
-*   [ ] **Static Assets**: While Nex supports basic static file serving, it's recommended to use a CDN under high load.
-*   [ ] **Health Check**: Configure your load balancer to check the `/` path; a 200 status code indicates the application is healthy.
+## Deploy with Docker
+
+The first stage builds the release. The final stage copies only the release into an Alpine image with runtime libraries. Export `SECRET_KEY_BASE` in the calling shell before running the container.
+
+```bash
+docker build -t my_nex_app .
+docker run --rm -p 4000:4000 -e SECRET_KEY_BASE my_nex_app
+```
+
+For the SaaS starter, mount a persistent volume with `-v my_nex_data:/app/db` before the image name to keep SQLite data across container replacements. For PostgreSQL, pass `-e DATABASE_URL -e DATABASE_SSL` with values configured in the environment. The application initializes the schema before accepting HTTP requests.
+
+## Verify the deployment
+
+Request `/` and check the rendered page. For the basic starter, request `/api/hello` and check the greeting. For SaaS, use `/api/health` as a readiness probe and check that `database` is `ready`. An unauthenticated request to `/dashboard` should redirect to `/login`.
