@@ -22,17 +22,17 @@ defmodule Nex.Config do
       do: raise(ArgumentError, "unknown Nex configuration keys: #{inspect(unknown)}")
 
     for {:state_node, name} <- opts do
-      unless is_nil(name) or
+      unless name in [nil, :mnesia] or
                (is_atom(name) and name != :nonode@nohost and
                   Regex.match?(~r/^[^@\s]+@[^@\s]+$/, Atom.to_string(name))) do
-        raise ArgumentError, "expected :state_node to be a node name atom or nil"
+        raise ArgumentError, "expected :state_node to be a node name atom, :mnesia or nil"
       end
     end
 
     Enum.each(opts, fn {key, value} -> Application.put_env(:nex_core, key, value) end)
   end
 
-  @doc "The authoritative state node, or nil for local ETS."
+  @doc "The authoritative state node, :mnesia for replication, or nil for local ETS."
   def state_node, do: Application.get_env(:nex_core, :state_node)
 
   @doc "Returns the application module name."

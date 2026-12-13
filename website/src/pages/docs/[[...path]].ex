@@ -174,6 +174,7 @@ defmodule NexWebsite.Pages.Docs.Path do
           %{title: "Static Rendering", slug: "static_rendering"},
           %{title: "Action Routing", slug: "core_action_guide"},
           %{title: "State Management", slug: "core_state_guide"},
+          %{title: "Replicated State (Unreleased)", slug: "replicated_state"},
           %{title: "Environment Config", slug: "core_env_guide"},
           %{title: "Declarative Interaction", slug: "core_htmx_guide"},
           %{title: "Validation", slug: "core_validation_guide"},

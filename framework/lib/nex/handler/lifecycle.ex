@@ -11,30 +11,18 @@ defmodule Nex.Handler.Lifecycle do
   end
 
   defp final_page?(%{method: "GET", status: 200} = conn) do
-    path = Enum.map(conn.path_info, &URI.decode/1)
-    first = List.first(path)
-
-    first not in ["api", "static", "assets", "ws"] and
-      is_binary(Process.get(:nex_page_id)) and
-      get_req_header(conn, "x-nex-prefetch") == [] and
+    get_req_header(conn, "x-nex-prefetch") == [] and
       get_req_header(conn, "sec-purpose") != ["prefetch"] and
       match?(["text/html" <> _ | _], get_resp_header(conn, "content-type")) and
       Enum.all?(["hx-redirect", "hx-location", "hx-refresh", "location"], fn header ->
         get_resp_header(conn, header) == []
-      end) and dynamic_page?(path)
+      end)
   end
 
   defp final_page?(_), do: false
 
-  defp dynamic_page?(path) do
-    case Nex.RouteDiscovery.resolve(:pages, path) do
-      {:ok, module, _} -> Nex.Static.mode(module) == :ssr
-      :error -> false
-    end
-  end
-
   defp cleanup(conn) do
-    if Nex.Session.session_id() && final_page?(conn), do: Nex.Flash.clear()
+    if Nex.Session.session_id() && final_page?(conn), do: Nex.Flash.consume_snapshot()
     conn = Nex.Session.persist_to_conn(conn)
 
     conn =

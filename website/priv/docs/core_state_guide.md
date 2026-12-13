@@ -51,9 +51,12 @@ Nex.Cookie.put("theme", "dark", max_age: 86400 * 30)
 ```
 
 ### `Nex.Flash`
-Flash messages survive redirects, including HTMX redirects. The first successful server-rendered HTML page GET consumes them when the response is sent, even if the page never reads them. Within that request, `Nex.Flash.get/1` and `Nex.Flash.peek_all/0` can read the same messages repeatedly. API responses, static and regenerated pages, assets, HEAD requests, and errors skip automatic consumption.
 
-Call `Nex.Flash.pop_all/0` to take and clear all messages immediately, including during a redirect. Use this atomic operation when concurrent requests compete for a message. Two overlapping renders can both read a message before either response is sent.
+> **Unreleased** — The concurrent request protections described below are available in source only. Hex version 0.5.1 can lose a later message when an earlier request finishes.
+
+Flash messages survive redirects, including HTMX redirects. The first successful server-rendered HTML page GET consumes them when the response is sent, even if the page never reads them. Each dynamic GET takes a snapshot before mounting the page. Repeated reads with `Nex.Flash.get/1` and `Nex.Flash.peek_all/0` see that snapshot plus writes made by the current request. Response cleanup removes only unchanged messages from the snapshot. A later write survives even if it repeats the same key and text. API responses, static and regenerated pages, assets, HEAD requests, and errors skip automatic consumption.
+
+Call `Nex.Flash.pop_all/0` to take and clear all live messages immediately, even those written after the snapshot, including during a redirect. Use this atomic operation when concurrent requests compete for a message. Two overlapping renders can both read a message before either response is sent.
 
 ```elixir
 # In your action

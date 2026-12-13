@@ -86,13 +86,23 @@ HTMX boosting. External links keep native navigation. Prefetching is off by defa
 <.link href="/photos" prefetch={["/static/hero.svg"]}>Photos</.link>
 ```
 
-With `prefetch={true}`, hovering or focusing a link to a public static or ISR
-page sends a same-origin GET without credentials or redirects. Nex marks the
-request with `X-Nex-Prefetch: true`. The server can regenerate an expired ISR
-entry and returns 204 without sending a page. The next click requests fresh
-page credentials and uses the server's current HTML. This does not prefetch
-personalized pages. Middleware still runs, so keep GET processing free of
-side effects. Development previews do not persist generated entries.
+With `prefetch={true}`, hovering or keyboard-focusing a root-relative link to
+a public static or ISR page sends a same-origin GET without credentials or
+redirects. Nex skips links with a query or fragment. Overlapping requests
+for the same URL share one fetch. A later hover can retry a failed fetch or
+refresh an expired ISR entry.
+
+The server handles `X-Nex-Prefetch: true` by preparing the public HTML and
+recording where to insert the page ID and CSRF token, then returns 204.
+This cache lives on the serving node and has one entry per warmed build path.
+Clicks still make a normal HTMX request through middleware. Nex checks ISR
+freshness again, fills in fresh credentials, and sends the full HTML. Another
+node or a cold cache can serve the same request without a previous hover.
+During a concurrent rebuild or a regeneration failure, normal ISR rules
+apply and readers may see the last successful version.
+
+Middleware runs on both requests, so keep GET processing free of side effects.
+Development previews skip warming. Personalized pages do not get prefetch hints.
 
 A list of public paths instead emits browser preload hints for images, CSS,
 or JavaScript under `/static/`. Use this for assets the next page needs immediately.

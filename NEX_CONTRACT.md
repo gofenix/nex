@@ -111,6 +111,12 @@ Both catch-all forms must be the final route segment. `[...path]` requires one o
 
 Use a public function such as `def create(req)` for a Page Action. Name the argument `req` or `_req`, or match `%Nex.Req{}` explicitly. Rename `def create(request)` or `def create(_)` before upgrading. Nex excludes ordinary functions such as `def helper(value)` from the action list. There is no action macro. Keep helpers private with `defp`. Nex reserves `mount`, `render`, `layout`, `head`, `render_mode`, and `paths` for the page lifecycle.
 
+To keep the name `request`, write `def create(%Nex.Req{} = request)`. An alias such as `alias Nex.Req, as: Request` works too. A bare `%Req{}` requires an alias to `Nex.Req`. The checker warns when a public function looks like an unregistered action. Rename the argument or make the helper private.
+
+The checker considers all clauses together. Page actions must cover POST, PUT, PATCH and DELETE with registered signatures. A page's `mount/1` must accept GET and HEAD. API `get/1` must also cover HEAD unless the API defines `head/1`. Use an assigns map for `render/1`.
+
+Static checks recognize literal methods, common type guards and explicit aliases. The signature analysis does not execute application code or expand user macros. If a guard cannot be verified and no compatible fallback covers the same method, `mix nex.check` and `mix nex.build` emit an `unverified_guard` warning. The route remains available. Unknown guards and request-dependent patterns can still fail at runtime. Exercise those branches with `Nex.Test` and representative requests.
+
 Action paths are resolved from the effective request path — **never rewritten by client JS and never guessed from `Referer`**:
 
 - Single segment `POST /create` → `Pages.Index.create/1`
@@ -129,7 +135,7 @@ Pages default to request-time rendering (`:ssr`). For public content, use `def r
 
 The interval in `{:revalidate, seconds}` must be a positive integer. The next request after expiry triggers regeneration on that node. Keep personalized content, including flash messages, on SSR pages. See [Static rendering](website/priv/docs/static_rendering.md).
 
-Use `<.link href="/docs">Docs</.link>` for HTMX navigation. Give a persistent element the same unique `id` and `hx-preserve` on both pages. Add `prefetch={true}` to opt into hover or focus prefetch for eligible local static or revalidating pages.
+Use `<.link href="/docs">Docs</.link>` for HTMX navigation. Give a persistent element the same unique `id` and `hx-preserve` on both pages. Add `prefetch={true}` to warm a public static or ISR page on hover or keyboard focus. Root-relative, same-origin links without a query or fragment qualify. The credential-free GET follows no redirects and prepares the HTML on the serving node. Overlapping requests share a fetch, and later attempts can retry failures or refresh expired entries. Clicking still sends a normal HTMX GET through middleware, checks ISR freshness and receives full HTML with a fresh page ID and CSRF token.
 
 ### Layouts
 
@@ -147,11 +153,11 @@ Use `<.link href="/docs">Docs</.link>` for HTMX navigation. Give a persistent el
 
 ### State Boundaries
 
-Store and Session use node-local ETS by default. To share state, configure every connected node, including the owner, with the same node name atom, for example `Nex.Config.configure(state_node: :"state@host")`. Restarting the owner loses the data.
+Store and Session use node-local ETS by default. For a single ETS owner, configure every connected node, including the owner, with the same node name atom, for example `Nex.Config.configure(state_node: :"state@host")`. Restarting the owner loses the data. For replicated state, include `:mnesia` in the host application's `extra_applications`, provision a shared disk schema and a majority-enabled table on at least three nodes, then set `state_node: :mnesia` on each server. Follow the [replicated state setup guide](website/priv/docs/replicated_state.md) before switching. Existing ETS data does not migrate automatically.
 
-- `Nex.Store` uses `X-Nex-Page-Id` or the hidden `_nex_page_id` field in ordinary local POST forms. A full refresh creates a new page ID. The previous ETS entry remains until expiry or explicit cleanup. Keep `Nex.Store.update/3` callbacks pure because concurrent writes can cause retries.
-- `Nex.Session` — signed-cookie + server-side ETS session state (persists across navigations).
-- Flash messages survive redirects. Read them with `Nex.Flash.get/1` or `Nex.Flash.peek_all/0` during rendering. Nex clears them after the first successful SSR page GET (HTTP 200 HTML), even if unread. Static pages and prefetch requests leave them intact. Use `Nex.Flash.pop_all/0` to consume them earlier.
+- `Nex.Store` uses `X-Nex-Page-Id` or the hidden `_nex_page_id` field in ordinary local POST forms. A full refresh creates a new page ID. The previous state entry remains until expiry or explicit cleanup. Keep `Nex.Store.update/3` callbacks pure because concurrent writes can cause retries.
+- `Nex.Session` — a signed cookie identifies server-side session state across navigations.
+- Flash messages survive redirects. Read them with `Nex.Flash.get/1` or `Nex.Flash.peek_all/0` during rendering. Nex takes a snapshot before rendering an SSR page GET. A successful HTTP 200 HTML response clears only the message versions present in that snapshot, even if unread. New or replaced messages survive, including concurrent writes. Static pages and prefetch requests leave messages intact. Use `Nex.Flash.pop_all/0` to atomically consume all live messages.
 - `Nex.Cookie` — HTTP cookies persisted to response headers.
 - `NexBase` — persistent SQL database (SQLite / PostgreSQL).
 

@@ -352,9 +352,193 @@ defmodule Nex.CheckTest do
     assert Enum.frequencies_by(issues, & &1.code) == %{
              invalid_api_arity: 4,
              invalid_mount_signature: 2,
-             invalid_action_signature: 2,
+             invalid_action_signature: 1,
              broken_hx_target: 1
            }
+  end
+
+  test "rejects unreachable callbacks and keeps typed helpers private", %{src: src} do
+    write(src, "pages/index.ex", """
+    defmodule Demo.Pages.Index do
+      def mount(req) when is_binary(req), do: %{}
+      def render(:bad), do: ""
+      def helper(%URI{}), do: :ok
+      def create(req) when is_list(req), do: Nex.empty()
+    end
+    """)
+
+    write(src, "api/items.ex", """
+    defmodule Demo.Api.Items do
+      def get(%Nex.Req{method: "POST"}), do: Nex.empty()
+      def post(req) when is_list(req), do: Nex.empty()
+      alias URI, as: Req
+      def put(%Req{}), do: Nex.empty()
+      def patch(%Nex.Req{query: 1}), do: Nex.empty()
+    end
+    """)
+
+    assert %{ok: false, issues: issues, routes: routes} = check(src)
+    assert [%{actions: []}] = routes.pages
+    assert [%{methods: []}] = routes.api
+
+    assert Enum.map(issues, &{&1.line, &1.code}) == [
+             {2, :invalid_api_arity},
+             {3, :invalid_api_arity},
+             {5, :invalid_api_arity},
+             {6, :invalid_api_arity},
+             {2, :invalid_mount_signature},
+             {3, :invalid_render_signature},
+             {5, :invalid_action_signature}
+           ]
+  end
+
+  test "requires method coverage including HEAD fallback and all page action verbs", %{src: src} do
+    write(src, "pages/index.ex", """
+    defmodule Demo.Pages.Index do
+      def mount(%Nex.Req{method: "HEAD"}), do: %{}
+      def render(assigns) when is_list(assigns), do: ""
+      def submit(req) when req.method == "POST", do: Nex.empty()
+    end
+    """)
+
+    write(src, "api/items.ex", """
+    defmodule Demo.Api.Items do
+      def get(%Nex.Req{method: "GET"}), do: Nex.empty()
+      def post(%Req{}), do: Nex.empty()
+    end
+    """)
+
+    assert %{ok: false, issues: issues, routes: routes} = check(src)
+    assert [%{methods: []}] = routes.api
+    assert [%{actions: []}] = routes.pages
+
+    assert Enum.map(issues, & &1.code) == [
+             :invalid_api_arity,
+             :invalid_api_arity,
+             :invalid_mount_signature,
+             :invalid_render_signature,
+             :invalid_action_signature
+           ]
+  end
+
+  test "combines compatible clauses and resolves request aliases in declaration order", %{
+    src: src
+  } do
+    write(src, "pages/index.ex", """
+    defmodule Demo.Pages.Index do
+      alias Nex.{Req, Response}
+      def mount(%Req{method: "GET"}), do: %{}
+      def mount(%Req{method: "HEAD"}), do: %{}
+      def render(:bad), do: ""
+      def render(%{} = assigns) when is_map(assigns), do: ""
+      def save(%Req{method: "POST"} = request), do: Nex.json(request.body)
+      def save(%Req{method: method}) when method in ["PUT","PATCH","DELETE"], do: Nex.empty()
+      def helper(%URI{}), do: :ok
+      def format(%URI{} = value), do: value
+      def other(value), do: value
+      defp secret(req), do: req
+    end
+    """)
+
+    write(src, "api/items.ex", """
+    defmodule Demo.Api.Items do
+      alias Nex.Req, as: Request
+      def get(%Request{method: "GET"}), do: Nex.empty()
+      def head(req) when is_struct(req, Request), do: Nex.empty()
+      def post(:bad), do: :bad
+      def post(%Request{}), do: Nex.empty()
+    end
+    """)
+
+    assert %{ok: true, issues: [], routes: routes} = check(src)
+    assert [%{methods: ["GET", "HEAD", "POST"]}] = routes.api
+    assert [%{actions: ["save"]}] = routes.pages
+  end
+
+  test "warns about unregistered request-like arguments without exporting helpers", %{src: src} do
+    write(src, "pages/index.ex", """
+    defmodule Demo.Pages.Index do
+      def render(_), do: ""
+      def save(request), do: Nex.empty()
+      def other(context), do: Nex.json(context.body)
+      def helper(value), do: value
+    end
+    """)
+
+    assert %{ok: true, issues: issues, routes: %{pages: [%{actions: []}]}} = check(src)
+    assert Enum.map(issues, & &1.line) == [3, 4]
+
+    assert Enum.all?(
+             issues,
+             &(&1.severity == :warning and &1.code == :unregistered_action and
+                 &1.message =~ "%Nex.Req{}")
+           )
+  end
+
+  test "rejects disjoint guard operands and distinguishes strict numeric equality", %{src: src} do
+    write(src, "pages/index.ex", """
+    defmodule Demo.Pages.Index do
+      def mount(req) when req == :bad, do: %{}
+      def render(assigns) when [] === assigns, do: ""
+      def submit(req) when req.query == 4, do: Nex.empty()
+      def remove(req) when req.method in [:delete, :put], do: Nex.empty()
+    end
+    """)
+
+    write(src, "api/items.ex", """
+    defmodule Demo.Api.Items do
+      def get(req) when req.method == :get, do: Nex.empty()
+      def post(req) when 1 === 1.0, do: Nex.empty()
+      def patch(req) when 1 == 1.0, do: Nex.empty()
+      def put(req) when 1 !== 1.0, do: Nex.empty()
+      def delete(req) when 1 != 1.0, do: Nex.empty()
+    end
+    """)
+
+    assert %{ok: false, issues: issues, routes: routes} = check(src)
+    assert [%{methods: ["PATCH", "PUT"]}] = routes.api
+    assert [%{actions: []}] = routes.pages
+
+    assert Enum.map(issues, &{&1.line, &1.code}) == [
+             {2, :invalid_api_arity},
+             {3, :invalid_api_arity},
+             {6, :invalid_api_arity},
+             {2, :invalid_mount_signature},
+             {3, :invalid_render_signature},
+             {4, :invalid_action_signature},
+             {5, :invalid_action_signature}
+           ]
+  end
+
+  test "warns only when an unknown guard is needed to cover a method", %{src: src} do
+    write(src, "pages/index.ex", """
+    defmodule Demo.Pages.Index do
+      def mount(req) when custom_guard(req), do: %{}
+      def mount(%Nex.Req{method: "GET"}), do: %{}
+      def render(assigns) when map_size(assigns) > 1, do: ""
+      def render(_), do: ""
+      def save(req) when custom_guard(req), do: Nex.empty()
+      def remove(req) when custom_guard(req), do: Nex.empty()
+      def remove(_req), do: Nex.empty()
+    end
+    """)
+
+    write(src, "api/items.ex", """
+    defmodule Demo.Api.Items do
+      def get(req) when custom_guard(req), do: Nex.empty()
+      def post(req) when custom_guard(req), do: Nex.empty()
+      def post(req), do: Nex.empty()
+    end
+    """)
+
+    assert %{ok: true, issues: issues, routes: routes} = check(src)
+    assert [%{methods: ["GET", "POST"]}] = routes.api
+    assert [%{actions: ["remove", "save"]}] = routes.pages
+    assert Enum.map(issues, & &1.line) == [2, 2, 6]
+    assert Enum.all?(issues, &(&1.severity == :warning and &1.code == :unverified_guard))
+    output = capture_io(fn -> Mix.Tasks.Nex.Routes.print(check(src), false) end)
+    assert output =~ "[warning] [unverified_guard] Cannot verify the guard on get/1"
+    assert output =~ "fallback clause"
   end
 
   defp check(src),

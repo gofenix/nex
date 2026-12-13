@@ -16,16 +16,41 @@ defmodule Nex.Session do
 
   @doc "Atomically updates a session value. The pure callback may run more than once."
   def update(key, default, fun) do
-    id = get_or_create_session_id()
+    change_data(:create, nil, fn data ->
+      value = fun.(Map.get(data, key, default))
+      {:write, Map.put(data, key, value), value}
+    end)
+  end
 
-    value =
-      StateTable.change(@table, id, ttl_ms(), fn data ->
-        value = fun.(Map.get(data, key, default))
-        {:write, Map.put(data, key, value), value}
+  @doc false
+  def snapshot(keys) do
+    if id = session_id() do
+      StateTable.run(@table, fn ->
+        @table |> StateTable.lookup(id) |> StateTable.data() |> Map.take(keys)
       end)
+    else
+      %{}
+    end
+  end
 
-    mark_dirty()
-    value
+  @doc false
+  def change_data(mode, default, fun) do
+    id = if mode == :create, do: get_or_create_session_id(), else: session_id()
+
+    if id do
+      {changed, value} =
+        StateTable.change(@table, id, ttl_ms(), fn data ->
+          case fun.(data) do
+            {:write, updated, value} -> {:write, updated, {true, value}}
+            {:keep, value} -> {:keep, {false, value}}
+          end
+        end)
+
+      if changed, do: mark_dirty()
+      value
+    else
+      default
+    end
   end
 
   @doc "Deletes a key from the current session."
@@ -36,26 +61,12 @@ defmodule Nex.Session do
 
   @doc false
   def pop(key, default) do
-    if id = session_id() do
-      result =
-        StateTable.change(@table, id, ttl_ms(), fn data ->
-          case Map.fetch(data, key) do
-            {:ok, value} -> {:write, Map.delete(data, key), {:removed, value}}
-            :error -> {:keep, :missing}
-          end
-        end)
-
-      case result do
-        {:removed, value} ->
-          mark_dirty()
-          value
-
-        :missing ->
-          default
+    change_data(:existing, default, fn data ->
+      case Map.fetch(data, key) do
+        {:ok, value} -> {:write, Map.delete(data, key), value}
+        :error -> {:keep, default}
       end
-    else
-      default
-    end
+    end)
   end
 
   @doc "Clears all data from the current session and deletes the session cookie."
@@ -63,7 +74,7 @@ defmodule Nex.Session do
     session_id = session_id()
 
     if session_id do
-      StateTable.run(@table, fn -> :ets.delete(@table, session_id) end)
+      StateTable.run(@table, fn -> StateTable.delete(@table, session_id) end)
       Nex.Cookie.delete(@cookie_name)
       clear_process_state()
     end
@@ -78,6 +89,7 @@ defmodule Nex.Session do
     do: conn |> Plug.Conn.fetch_cookies() |> load_from_conn()
 
   def load_from_conn(conn) do
+    Process.delete(:nex_flash_snapshot)
     cookie = Map.get(conn.cookies, @cookie_name)
     Process.put(@session_id_key, if(cookie, do: verify_session_cookie(cookie)))
     Process.put(@dirty_key, false)
@@ -102,6 +114,7 @@ defmodule Nex.Session do
 
   @doc "Clears session state from the process dictionary. Called after response is sent."
   def clear_process_state do
+    Process.delete(:nex_flash_snapshot)
     Process.delete(@dirty_key)
     Process.delete(@session_id_key)
   end

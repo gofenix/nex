@@ -4,6 +4,8 @@ Below is the documentation index for the Nex framework. You can refer to the rel
 
 The [Nex v0.5.1 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) defines the framework’s request, response, and routing rules.
 
+Guides marked **Unreleased** describe features available in source only. The `nex_core` 0.5.1 package on Hex does not include them.
+
 ## 1️⃣ GETTING STARTED
 *   [What is Nex?](/docs/intro) - Framework positioning and core features.
 *   [Quick Start](/docs/getting_started) - Run your first app in 5 minutes.
@@ -23,6 +25,7 @@ The [Nex v0.5.1 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.
 *   [Static Rendering](/docs/static_rendering) - Choose SSR, build-time HTML, or incremental regeneration.
 *   [Page Actions](/docs/core_action_guide) - Route writes, validate handlers, and show flash messages after redirects.
 *   [State Management Depth](/docs/core_state_guide) - Design philosophy of ephemeral state.
+*   [Replicated State](/docs/replicated_state) **(Unreleased)** - Set up Mnesia replication with majority checks for page and session state.
 *   [Environment Config (Env)](/docs/core_env_guide) - Smart root detection and variable loading.
 *   [Declarative Interaction Protocol](/docs/core_htmx_guide) - CSRF protection and Page ID transfer details.
 *   [Validation (Validator)](/docs/core_validation_guide) - Parameter validation and type casting.

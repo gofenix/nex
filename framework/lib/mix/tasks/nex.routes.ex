@@ -46,7 +46,7 @@ defmodule Mix.Tasks.Nex.Routes do
 
     for issue <- result.issues do
       location = if issue.line, do: "#{issue.file}:#{issue.line}", else: issue.file
-      Mix.shell().info("#{location} [#{issue.code}] #{issue.message}")
+      Mix.shell().info("#{location} [#{issue.severity}] [#{issue.code}] #{issue.message}")
     end
   end
 end

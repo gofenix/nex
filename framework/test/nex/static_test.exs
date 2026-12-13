@@ -145,6 +145,47 @@ defmodule Nex.StaticTest do
     end
   end
 
+  test "warm slots fill arbitrary request values without leaving build markers" do
+    assert build(["index.ex"]) == 1
+    {_, _, html, page, token} = apply(@compiled, :lookup, [{Pages.Index, %{}}])
+    key = {Pages.Index, %{}, page}
+    assert_status(get("/"), 200)
+    assert :ets.lookup(:nex_static_cache, key) == []
+
+    for _ <- 1..2 do
+      conn = get("/", headers: [{"x-nex-prefetch", "true"}])
+      assert_status(conn, 204)
+      assert get_resp_header(conn, "cache-control") == ["no-store"]
+      assert [{^key, {_, _, {^html, slots}, ^page, ^token}}] = :ets.lookup(:nex_static_cache, key)
+      assert length(slots) >= 4
+    end
+
+    assert {:ok, parts} = Nex.Static.fetch(Pages.Index, %{}, :static, "p", "token")
+    assert is_list(parts)
+
+    assert IO.iodata_to_binary(parts) ==
+             html |> String.replace(page, "p") |> String.replace(token, "token")
+  end
+
+  test "hover refreshes an expired ISR entry and clicks recheck freshness" do
+    assert build(["blog/[id].ex"]) == 1
+    path = "/blog/a%20b"
+    warm = fn -> assert_status(get(path, headers: [{"x-nex-prefetch", "true"}]), 204) end
+
+    assert_html(get(path), "a b:first")
+
+    for value <- ["second", "third"] do
+      expire()
+      Agent.update(Nex.StaticTest.Content, fn _ -> value end)
+      warm.()
+      Agent.update(Nex.StaticTest.Content, fn _ -> "after hover" end)
+      assert_html(get(path), "a b:" <> value)
+    end
+
+    expire()
+    assert_html(get(path), "a b:after hover")
+  end
+
   test "stale readers share one refresh and regeneration errors retain the latest good HTML" do
     assert build(["blog/[id].ex"]) == 1
     path = "/blog/a%20b"

@@ -3,7 +3,12 @@ defmodule Nex.FlashLifecycleTest do
   use Nex.Test
 
   defmodule Pages.Index do
-    def mount(_req), do: %{first: Nex.Flash.get(:notice)}
+    def mount(_req) do
+      first = Nex.Flash.get(:notice)
+      if callback = Process.get(:during_mount), do: callback.()
+      %{first: first}
+    end
+
     def render(assigns), do: "#{assigns.first}/#{Nex.Flash.get(:notice)}"
 
     def save(_req) do
@@ -31,7 +36,7 @@ defmodule Nex.FlashLifecycleTest do
 
   @moduletag :tmp_dir
   setup %{tmp_dir: src} do
-    keys = [:src_path, :app_module, :priv_dir, :plugs]
+    keys = [:src_path, :app_module, :priv_dir, :plugs, :state_node]
     original = Keyword.take(Application.get_all_env(:nex_core), keys)
 
     on_exit(fn ->
@@ -75,5 +80,79 @@ defmodule Nex.FlashLifecycleTest do
     saved = post("/save")
     assert get("/silent", from: saved).status == 200
     refute get("/", from: saved).resp_body =~ "saved"
+  end
+
+  test "a slow GET only consumes the versions it started with" do
+    for {change, expected} <- [
+          {fn -> Nex.Flash.put(:notice, "new") end, %{notice: "new"}},
+          {fn -> Nex.Flash.put(:notice, "saved") end, %{notice: "saved"}},
+          {fn -> Nex.Flash.put(:info, "other") end, %{info: "other"}},
+          {fn ->
+             Nex.Flash.clear()
+             Nex.Flash.put(:notice, "saved")
+           end, %{notice: "saved"}},
+          {fn -> Nex.Flash.clear() end, %{}}
+        ] do
+      saved = post("/save")
+      assert slow_get(saved, change).resp_body =~ "saved/saved"
+      assert pending(saved) == expected
+    end
+  end
+
+  test "an empty snapshot cannot consume a later write or create a session" do
+    refute Map.has_key?(get("/").resp_cookies, "_nex_session")
+    saved = post("/save")
+    get("/", from: saved)
+    refute slow_get(saved, fn -> Nex.Flash.put(:notice, "later") end).resp_body =~ "later"
+    assert pending(saved) == %{notice: "later"}
+  end
+
+  test "an unavailable state node leaves public responses usable and renders a page error" do
+    saved = post("/save")
+    Nex.Config.configure(state_node: :"offline@127.0.0.1")
+    assert get("/static/file.html", from: saved).status == 200
+    assert get("/public", from: saved).status == 200
+    assert get("/api/fragment", from: saved).status == 200
+    ExUnit.CaptureLog.capture_log(fn -> assert get("/", from: saved).status == 500 end)
+  end
+
+  defp slow_get(saved, change) do
+    parent = self()
+
+    task =
+      Task.async(fn ->
+        Process.put(:during_mount, fn ->
+          send(parent, :mounted)
+
+          receive do
+            :resume -> :ok
+          end
+        end)
+
+        get("/", from: saved)
+      end)
+
+    assert_receive :mounted, 2000
+
+    conn =
+      Plug.Test.conn(:post, "/save")
+      |> Plug.Test.recycle_cookies(saved)
+      |> Nex.Handler.Lifecycle.prepare()
+
+    change.()
+    Nex.Handler.Responder.send_response(conn, Nex.redirect("/"))
+    send(task.pid, :resume)
+    Task.await(task)
+  end
+
+  defp pending(saved) do
+    conn =
+      Plug.Test.conn(:get, "/")
+      |> Plug.Test.recycle_cookies(saved)
+      |> Nex.Handler.Lifecycle.prepare()
+
+    messages = Nex.Flash.pop_all()
+    Plug.Conn.send_resp(conn, 204, "")
+    messages
   end
 end

@@ -114,28 +114,68 @@ defmodule Nex.Static do
   end
 
   @doc false
+  def prefetch(module, params, mode) do
+    entry(module, params, mode, true)
+    :ok
+  end
+
+  @doc false
   def fetch(module, params, mode, page_id, token) do
-    name = manifest(Config.app_module())
-
-    entry =
-      if not Config.dev?() and Code.ensure_loaded?(name) do
-        case name.lookup({module, params}) do
-          nil -> nil
-          built when mode == :static -> built
-          built -> revalidate(module, params, built, mode)
-        end
-      else
-        # Preview the same public data as a build, without persisting anything.
-        preview(module, params)
-      end
-
-    case entry do
+    case entry(module, params, mode, false) do
       nil ->
         :not_found
+
+      {_, _, {html, slots}, _, _} ->
+        {:ok, fill(html, slots, page_id, token)}
 
       {_, _, html, page_marker, token_marker} ->
         {:ok, html |> String.replace(page_marker, page_id) |> String.replace(token_marker, token)}
     end
+  end
+
+  defp entry(module, params, mode, prefetch) do
+    name = manifest(Config.app_module())
+
+    if not Config.dev?() and Code.ensure_loaded?(name) do
+      if built = name.lookup({module, params}) do
+        Nex.StateTable.ensure(@table)
+        key = {module, params, elem(built, 3)}
+        current = latest(key, built)
+
+        cond do
+          expired?(current, mode) ->
+            revalidate(key, current, mode)
+
+          prefetch and is_binary(elem(current, 2)) ->
+            # A concurrent refresh always wins over the original build.
+            :ets.insert_new(@table, {key, prepare(built)})
+
+          true ->
+            current
+        end
+      end
+    else
+      unless prefetch, do: preview(module, params)
+    end
+  end
+
+  # Keep only offsets alongside the immutable public binary, never rendered credentials.
+  defp prepare({time, path, html, page, token}) do
+    slots =
+      for {offset, size} <- :binary.matches(html, [page, token]) do
+        {offset, offset + size, binary_part(html, offset, size) == page}
+      end
+
+    {time, path, {html, slots}, page, token}
+  end
+
+  defp fill(html, slots, page, token) do
+    {parts, last} =
+      Enum.map_reduce(slots, 0, fn {offset, next, page?}, start ->
+        {[binary_part(html, start, offset - start), if(page?, do: page, else: token)], next}
+      end)
+
+    [parts, binary_part(html, last, byte_size(html) - last)]
   end
 
   defp preview(module, params) do
@@ -149,39 +189,31 @@ defmodule Nex.Static do
     end
   end
 
-  defp revalidate(module, params, {_, path, _, id, _} = built, {:revalidate, seconds}) do
-    Nex.StateTable.ensure(@table)
-    key = {module, params, id}
-    current = latest(key, built)
+  defp revalidate({module, params, _} = key, {_, path, _, _, _} = current, mode) do
+    # One request per node rebuilds. Concurrent readers keep the previous version.
+    case :global.trans(
+           {{__MODULE__, key}, self()},
+           fn ->
+             latest = latest(key, current)
 
-    if expired?(current, seconds) do
-      # One request per node rebuilds. Concurrent readers keep the previous version.
-      case :global.trans(
-             {{__MODULE__, key}, self()},
-             fn ->
-               latest = latest(key, built)
-
-               if expired?(latest, seconds) do
-                 updated = generate!(module, params, path)
-                 :ets.insert(@table, {key, updated})
-                 updated
-               else
-                 latest
-               end
-             end,
-             [node()],
-             0
-           ) do
-        :aborted -> current
-        updated -> updated
-      end
-    else
-      current
+             if expired?(latest, mode) do
+               updated = generate!(module, params, path) |> prepare()
+               :ets.insert(@table, {key, updated})
+               updated
+             else
+               latest
+             end
+           end,
+           [node()],
+           0
+         ) do
+      :aborted -> current
+      updated -> updated
     end
   rescue
     error ->
       Logger.warning("Nex failed to regenerate #{inspect(module)}: #{Exception.message(error)}")
-      latest({module, params, id}, built)
+      latest(key, current)
   end
 
   defp latest(key, built) do
@@ -191,7 +223,9 @@ defmodule Nex.Static do
     end
   end
 
-  defp expired?({time, _, _, _, _}, seconds),
+  defp expired?(_, :static), do: false
+
+  defp expired?({time, _, _, _, _}, {:revalidate, seconds}),
     do: System.system_time(:millisecond) >= time + seconds * 1000
 
   defp generate!(module, params, path) do

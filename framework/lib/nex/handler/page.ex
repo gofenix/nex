@@ -103,30 +103,28 @@ defmodule Nex.Handler.Page do
   end
 
   defp handle_page_render(conn, module, path_params) do
-    page_id = Nex.Store.generate_page_id()
-    Nex.Store.set_page_id(page_id)
-    csrf_token = Nex.CSRF.generate_token()
+    mode = Nex.Static.mode(module)
 
-    prefetch = get_req_header(conn, "x-nex-prefetch") == ["true"]
+    if get_req_header(conn, "x-nex-prefetch") == ["true"] do
+      if mode != :ssr, do: Nex.Static.prefetch(module, path_params, mode)
+      conn |> put_resp_header("cache-control", "no-store") |> send_resp(204, "")
+    else
+      page_id = Nex.Store.generate_page_id()
+      Nex.Store.set_page_id(page_id)
+      csrf_token = Nex.CSRF.generate_token()
 
-    case Nex.Static.mode(module) do
-      :ssr when prefetch ->
-        send_resp(conn, 204, "")
-
-      :ssr ->
+      if mode == :ssr do
+        Nex.Flash.snapshot(conn)
         render_request(conn, module, path_params, page_id, csrf_token)
-
-      mode ->
+      else
         case Nex.Static.fetch(module, path_params, mode, page_id, csrf_token) do
-          {:ok, _} when prefetch ->
-            send_resp(conn, 204, "")
-
           {:ok, html} ->
             conn |> put_resp_header("cache-control", "private, no-store") |> send_html(html)
 
           :not_found ->
             Errors.send_error_page(conn, 404, "Page Not Found", nil)
         end
+      end
     end
   end
 

@@ -61,16 +61,14 @@ defmodule Nex.Store do
 
   @doc "Delete all state for a page"
   def clear_page(page_id) do
-    StateTable.run(@table, fn -> :ets.delete(@table, page_id) end)
+    StateTable.run(@table, fn -> StateTable.delete(@table, page_id) end)
     :ok
   end
 
   @impl true
   def init(_opts) do
-    if StateTable.local?() do
-      StateTable.ensure(@table)
-      schedule_cleanup()
-    end
+    if StateTable.local?(), do: StateTable.ensure(@table)
+    if StateTable.cleanup?(), do: schedule_cleanup()
 
     {:ok, %{table: @table}}
   end

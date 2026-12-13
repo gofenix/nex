@@ -10,6 +10,7 @@ defmodule Nex.Supervisor do
 
   @impl true
   def init(_opts) do
+    if Nex.Config.state_node() == :mnesia, do: Nex.ReplicatedState.validate!()
     Nex.StateTable.ensure(:nex_static_cache)
     if Nex.StateTable.local?(), do: Nex.Session.ensure_table()
     children = [{Phoenix.PubSub, name: Nex.PubSub}, Nex.Store, Nex.SessionCleaner, Nex.Reloader]

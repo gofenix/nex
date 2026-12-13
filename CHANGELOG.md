@@ -5,6 +5,16 @@ All notable changes to the Nex framework will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+These changes are available in source only. Hex packages at version 0.5.1 do not include them.
+
+- Add opt-in Mnesia replication for page and session state with a majority of replicas required for reads and writes.
+- Check handler signatures, guards, aliases, and render patterns across function clauses.
+- Preserve flash messages during concurrent requests.
+- Reuse static page preparation across requests after prefetching and allow retries after transient failures.
+- Test standalone OTP releases for the basic and SaaS starters using locally built Hex packages.
+
 ## [Nex 0.5.1] - 2026-12-13
 
 ### Added

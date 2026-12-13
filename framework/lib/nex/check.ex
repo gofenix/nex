@@ -1,7 +1,7 @@
 defmodule Nex.Check do
   @moduledoc "Statically checks Nex routes, request handlers, and HTMX targets."
 
-  alias Nex.{Config, RouteDiscovery, Utils}
+  alias Nex.{Config, RouteDiscovery, Signature, Utils}
 
   @verbs RouteDiscovery.api_methods()
   @interpolation ~r/\#(?<braces>\{(?:[^{}"']|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?&braces))*\})/s
@@ -83,7 +83,7 @@ defmodule Nex.Check do
     for route <- RouteDiscovery.discover_routes(src_path, type) do
       file = route.file_path
       module = Enum.join([app, prefix | route.module_parts], ".")
-      defs = definitions(Map.get(files, file), module)
+      groups = definitions(Map.get(files, file), module) |> Enum.group_by(& &1.name)
       segments = Enum.map_join(route.pattern, "/", &segment/1)
       base = %{file: file, module: module}
 
@@ -92,14 +92,24 @@ defmodule Nex.Check do
           :pages ->
             Map.merge(base, %{
               path: "/" <> segments,
-              actions: names(defs, &action_declaration?/1)
+              actions:
+                names(groups, fn name, clauses ->
+                  RouteDiscovery.action?(name) and Signature.action?(clauses)
+                end)
             })
 
           :api ->
             Map.merge(base, %{
               path: Path.join("/api", segments),
               methods:
-                names(defs, &(api_verb?(&1.name) and valid_request?(&1.args)), &String.upcase/1)
+                names(
+                  groups,
+                  fn name, clauses ->
+                    api_verb?(name) and
+                      Signature.covers?(clauses, Signature.api_methods(name, groups))
+                  end,
+                  &String.upcase/1
+                )
             })
         end
 
@@ -113,10 +123,7 @@ defmodule Nex.Check do
   defp segment({:optional_catchall, name}), do: "[[...#{name}]]"
 
   defp names(defs, filter, transform \\ &Function.identity/1) do
-    defs
-    |> Enum.filter(filter)
-    |> Enum.map(&transform.(Atom.to_string(&1.name)))
-    |> Enum.uniq()
+    for({name, clauses} <- defs, filter.(name, clauses), do: transform.(Atom.to_string(name)))
     |> Enum.sort()
   end
 
@@ -204,21 +211,10 @@ defmodule Nex.Check do
     conflicts ++ Enum.uniq(duplicates)
   end
 
-  defp definitions({:ok, ast}, expected) do
-    for {:defmodule, _, [module, [do: body]]} <- expressions(ast),
-        is_nil(expected) or String.trim_leading(Macro.to_string(module), "Elixir.") == expected,
-        {:def, meta, [head | body]} <- expressions(body),
-        {name, _, args} = unguard(head),
-        is_atom(name) do
-      %{name: name, args: args || [], line: meta[:line], body: get_in(body, [Access.at(0), :do])}
-    end
-  end
-
+  defp definitions({:ok, ast}, expected), do: Signature.definitions(ast, expected)
   defp definitions(_, _), do: []
   defp expressions({:__block__, _, expressions}), do: expressions
   defp expressions(expression), do: [expression]
-  defp unguard({:when, _, [head | _]}), do: head
-  defp unguard(head), do: head
 
   defp accepts_one?(args) do
     length(args) >= 1 and Enum.count(args, &(not match?({:\\, _, _}, &1))) <= 1
@@ -253,68 +249,117 @@ defmodule Nex.Check do
     if RouteDiscovery.reserved_file?(Path.basename(file)) do
       []
     else
-      render =
-        if Enum.any?(defs, &(&1.name == :render and accepts_one?(&1.args))),
+      groups = Enum.group_by(defs, & &1.name)
+      render = Map.get(groups, :render, [])
+
+      missing =
+        if Enum.any?(render, &accepts_one?(&1.args)),
           do: [],
           else: [issue(:missing_render, file, nil, "Define a public render/1 for this page.")]
 
-      invalid_mounts =
-        for %{name: :mount, args: args, line: line} <- defs,
-            not valid_request?(args),
-            do:
-              issue(
-                :invalid_mount_signature,
-                file,
-                line,
-                "Accept Nex.Req in mount/1 and read request parameters from req.query."
-              )
+      missing ++
+        Enum.flat_map(groups, fn
+          {:render, clauses} ->
+            invalid_clauses(
+              Enum.filter(clauses, &accepts_one?(&1.args)),
+              [:render],
+              file,
+              :invalid_render_signature,
+              "Accept an assigns map in render/1."
+            )
 
-      invalid_actions =
-        for %{name: name, args: args, line: line} <- defs,
-            RouteDiscovery.action?(name) and accepts_one?(args) and not valid_request?(args),
-            do:
-              issue(
-                :invalid_action_signature,
-                file,
-                line,
-                "Accept a single Nex.Req in #{name}/1."
-              )
+          {:mount, clauses} ->
+            invalid_clauses(
+              clauses,
+              ~w(GET HEAD),
+              file,
+              :invalid_mount_signature,
+              "Accept Nex.Req for GET and HEAD in mount/1 and read request parameters from req.query."
+            )
 
-      render ++ invalid_mounts ++ invalid_actions
+          {name, clauses} ->
+            if RouteDiscovery.action?(name), do: action_issues(file, name, clauses), else: []
+        end)
     end
   end
 
   defp contract_issues(:api, file, defs) do
-    for %{name: name, args: args, line: line} <- defs,
+    groups = Enum.group_by(defs, & &1.name)
+
+    for {name, clauses} <- groups,
         api_verb?(name),
-        not valid_request?(args) do
-      issue(:invalid_api_arity, file, line, "Define #{name}/1 with one Nex.Req argument.")
+        methods = Signature.api_methods(name, groups),
+        issue <-
+          invalid_clauses(
+            clauses,
+            methods,
+            file,
+            :invalid_api_arity,
+            "Define #{name}/1 with one Nex.Req argument matching #{Enum.join(methods, " and ")}."
+          ),
+        do: issue
+  end
+
+  defp invalid_clauses(clauses, role, file, code, message) do
+    case Signature.coverage(clauses, role) do
+      :ok -> []
+      {:unknown, clause} -> guard_warning(file, clause)
+      :error -> Enum.map(clauses, &issue(code, file, &1.line, message))
     end
   end
 
-  defp action_declaration?(%{name: name, args: [arg]}) do
-    RouteDiscovery.action?(name) and request_pattern?(arg, :action)
+  defp action_issues(file, name, clauses) do
+    case Signature.action_coverage(clauses) do
+      :ok ->
+        []
+
+      {:unknown, clause} ->
+        guard_warning(file, clause)
+
+      :error ->
+        for clause <- clauses, accepts_one?(clause.args), reduce: [] do
+          issues ->
+            cond do
+              Signature.suspect?(clause) ->
+                warning =
+                  issue(
+                    :unregistered_action,
+                    file,
+                    clause.line,
+                    "#{name}/1 is not registered. Use req, _req or %Nex.Req{} for a page action, or defp for a helper."
+                  )
+
+                [%{warning | severity: :warning} | issues]
+
+              Signature.helper?(clause) ->
+                issues
+
+              true ->
+                [
+                  issue(
+                    :invalid_action_signature,
+                    file,
+                    clause.line,
+                    "Accept POST, PUT, PATCH and DELETE in #{name}/1 using req, _req or %Nex.Req{}."
+                  )
+                  | issues
+                ]
+            end
+        end
+    end
   end
 
-  defp action_declaration?(_), do: false
-
-  defp valid_request?([arg]), do: request_pattern?(arg, :handler)
-  defp valid_request?(_), do: false
-
-  defp request_pattern?({name, _, context}, kind) when is_atom(context) and is_atom(name),
-    do: kind == :handler or name in [:req, :_req]
-
-  defp request_pattern?({:=, _, [left, right]}, kind) do
-    request_pattern?(left, :handler) and request_pattern?(right, :handler) and
-      (request_pattern?(left, kind) or request_pattern?(right, kind))
+  defp guard_warning(file, clause) do
+    [
+      issue(
+        :unverified_guard,
+        file,
+        clause.line,
+        "Cannot verify the guard on #{clause.name}/1 for every request. Add a fallback clause or test the guarded requests.",
+        :warning
+      )
+    ]
   end
-
-  defp request_pattern?({:%, _, [{:__aliases__, _, parts}, {:%{}, _, fields}]}, _) do
-    parts in [[:Nex, :Req], [:"Elixir", :Nex, :Req], [:Req]] and
-      Enum.all?(fields, fn {key, _} -> Map.has_key?(%Nex.Req{}, key) end)
-  end
-
-  defp request_pattern?(_, _), do: false
 
   defp legacy_api_issues(ast, file) do
     {_, issues} =
@@ -516,6 +561,6 @@ defmodule Nex.Check do
     end
   end
 
-  defp issue(code, file, line, message),
-    do: %{severity: :error, code: code, file: file, line: line, message: message}
+  defp issue(code, file, line, message, severity \\ :error),
+    do: %{severity: severity, code: code, file: file, line: line, message: message}
 end

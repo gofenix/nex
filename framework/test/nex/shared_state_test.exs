@@ -6,6 +6,8 @@ defmodule Nex.SharedStateTest do
     {:ok, peer, name} =
       :peer.start_link(%{
         name: :peer.random_name(),
+        host: ~c"127.0.0.1",
+        longnames: true,
         connection: :standard_io,
         args: [~c"+S", ~c"2"]
       })
@@ -67,6 +69,20 @@ defmodule Nex.SharedStateTest do
 
     assert Enum.sort(Task.await_many(pops)) == [%{}, %{info: "once"}]
 
+    run(owner, setup <> ~s|Nex.Flash.put(:info, "same"); Nex.Flash.put(:old, "discard")|,
+      cookie: cookie
+    )
+
+    assert run(
+             client,
+             setup <>
+               """
+               Nex.Flash.snapshot(Plug.Test.conn(:get, "/"))
+               Nex.Flash.put(:info, "same")
+               Nex.Flash.consume_snapshot()
+               Nex.Flash.pop_all()
+               """, cookie: cookie) == %{info: "same"}
+
     jobs =
       for instance <- [client, owner] do
         Task.async(fn ->
@@ -114,7 +130,9 @@ defmodule Nex.SharedStateTest do
                rescue
                  error in RuntimeError -> Exception.message(error)
                end
-               """, cookie: cookie) =~ "unavailable"
+               """,
+             cookie: cookie
+           ) =~ "unavailable"
 
     assert run(client, ":ets.whereis(:nex_store)") == :undefined
     assert run(client, ":ets.whereis(:nex_session_store)") == :undefined

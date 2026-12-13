@@ -80,15 +80,18 @@ defmodule Nex.Navigation do
       }
       document.addEventListener('htmx:afterSwap', e => restore(e.detail.xhr?.responseText));
       document.addEventListener('htmx:historyRestore', e => restore(e.detail.serverResponse));
-      const warmed = new Set();
+      const pending = new Set();
       function warm(event) {
         const anchor = event.target.closest?.('a[data-nex-prefetch]');
-        if (!anchor || navigator.connection?.saveData) return;
+        if (!anchor || navigator.connection?.saveData || anchor.contains(event.relatedTarget)) return;
+        if (event.type === 'focusin' && !anchor.matches(':focus-visible')) return;
         const url = new URL(anchor.href);
-        if (url.origin !== location.origin || warmed.has(url.href)) return;
-        warmed.add(url.href);
-        fetch(url, {credentials: 'omit', redirect: 'error', mode: 'same-origin',
-          headers: {'X-Nex-Prefetch': 'true'}}).catch(() => warmed.delete(url.href));
+        if (url.origin !== location.origin || url.search || url.hash || pending.has(url.href)) return;
+        pending.add(url.href);
+        fetch(url, {credentials: 'omit', redirect: 'error', mode: 'same-origin', cache: 'no-store',
+          headers: {'X-Nex-Prefetch': 'true'}})
+          .catch(() => {})
+          .finally(() => pending.delete(url.href));
       }
       document.addEventListener('pointerover', warm);
       document.addEventListener('focusin', warm);

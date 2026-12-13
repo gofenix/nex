@@ -1,5 +1,5 @@
 defmodule Nex.SessionCleaner do
-  @moduledoc "Background worker that periodically cleans up expired session entries from ETS. Runs every 10 minutes. Completely transparent to users."
+  @moduledoc "Background worker that periodically cleans up expired session entries from state storage. Runs every 10 minutes. Completely transparent to users."
 
   use GenServer
   require Logger
@@ -9,7 +9,7 @@ defmodule Nex.SessionCleaner do
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   @impl true
   def init(_opts) do
-    if Nex.StateTable.local?(), do: schedule_cleanup()
+    if Nex.StateTable.cleanup?(), do: schedule_cleanup()
     {:ok, %{}}
   end
 
@@ -24,7 +24,7 @@ defmodule Nex.SessionCleaner do
   defp schedule_cleanup, do: Process.send_after(self(), :cleanup, @cleanup_interval)
 
   defp cleanup_expired do
-    if :ets.whereis(@table) != :undefined do
+    if Nex.Config.state_node() == :mnesia or :ets.whereis(@table) != :undefined do
       count = Nex.StateTable.cleanup_expired(@table)
       if count > 0, do: Logger.debug("[Nex.Session] Cleaned up #{count} expired session entries")
     end

@@ -8,6 +8,8 @@ defmodule Nex.MixProject do
       elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
       deps: deps(),
+      # Only applications opting into replicated state include Mnesia in their release.
+      elixirc_options: [no_warn_undefined: [:mnesia]],
       description: "A minimalist Elixir web framework powered by HTMX",
       package: package(),
       test_ignore_filters: [~r{\Atest/fixtures/}, ~r{_helper\.exs\z}],

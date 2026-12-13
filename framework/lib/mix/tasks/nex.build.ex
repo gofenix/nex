@@ -43,7 +43,7 @@ defmodule Mix.Tasks.Nex.Build do
     {result, inventory} = Nex.Check.analyze(app_module: app)
 
     for issue <- result.issues do
-      Mix.shell().info("#{issue.file} [#{issue.code}] #{issue.message}")
+      Mix.shell().info("#{issue.file} [#{issue.severity}] [#{issue.code}] #{issue.message}")
     end
 
     unless result.ok, do: Mix.raise("nex.build failed route validation")

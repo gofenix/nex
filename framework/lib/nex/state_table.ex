@@ -1,11 +1,17 @@
 defmodule Nex.StateTable do
   @moduledoc false
+  alias Nex.ReplicatedState
+
+  def cleanup?, do: local?() or Nex.Config.state_node() == :mnesia
   def local?, do: Nex.Config.state_node() in [nil, node()]
 
   # Only supervised processes create shared tables. An RPC worker exits as soon
   # as the call returns and would take any table it created with it.
   def run(table, operation) do
     case Nex.Config.state_node() do
+      :mnesia ->
+        ReplicatedState.transaction(operation)
+
       nil ->
         ensure(table)
         operation.()
@@ -48,6 +54,20 @@ defmodule Nex.StateTable do
   end
 
   def lookup(table, id, now \\ System.system_time(:millisecond)) do
+    if Nex.Config.state_node() == :mnesia do
+      ReplicatedState.lookup(table, id, now)
+    else
+      lookup_ets(table, id, now)
+    end
+  end
+
+  def delete(table, id) do
+    if Nex.Config.state_node() == :mnesia,
+      do: ReplicatedState.delete(table, id),
+      else: :ets.delete(table, id)
+  end
+
+  defp lookup_ets(table, id, now) do
     case :ets.lookup(table, id) do
       [{^id, _, expires_at} = row] when expires_at > now ->
         row
@@ -85,16 +105,22 @@ defmodule Nex.StateTable do
     end
   end
 
-  # Compare the whole row so concurrent writes to distinct keys do not overwrite each other.
-  def write(table, nil, new_row), do: :ets.insert_new(table, new_row)
+  def write(table, row, new_row) do
+    if Nex.Config.state_node() == :mnesia,
+      do: ReplicatedState.write(table, new_row),
+      else: write_ets(table, row, new_row)
+  end
 
-  def write(table, {id, data, expires_at}, new_row) when is_binary(id) do
+  # Compare the whole row so concurrent writes to distinct keys do not overwrite each other.
+  defp write_ets(table, nil, new_row), do: :ets.insert_new(table, new_row)
+
+  defp write_ets(table, {id, data, expires_at}, new_row) when is_binary(id) do
     :ets.select_replace(table, [
       {{id, :"$1", expires_at}, [{:"=:=", :"$1", {:const, data}}], [{:const, new_row}]}
     ]) == 1
   end
 
-  def write(table, {id, data, expires_at}, {id, new_data, new_expiry}) do
+  defp write_ets(table, {id, data, expires_at}, {id, new_data, new_expiry}) do
     :ets.select_replace(table, [
       {{:"$1", :"$2", expires_at},
        [{:"=:=", :"$1", {:const, id}}, {:"=:=", :"$2", {:const, data}}],
@@ -104,6 +130,11 @@ defmodule Nex.StateTable do
 
   def cleanup_expired(table) do
     now = System.system_time(:millisecond)
-    :ets.select_delete(table, [{{:_, :_, :"$1"}, [{:<, :"$1", now}], [true]}])
+
+    if Nex.Config.state_node() == :mnesia do
+      ReplicatedState.cleanup_expired(table, now)
+    else
+      :ets.select_delete(table, [{{:_, :_, :"$1"}, [{:<, :"$1", now}], [true]}])
+    end
   end
 end
