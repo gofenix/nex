@@ -18,7 +18,7 @@ defmodule AuthDemo.Pages.Login do
       <% end %>
 
       <div class="bg-white rounded-lg shadow p-6">
-        <form action="/login/authenticate" method="post" hx-post="/login/authenticate" data-testid="auth-login-form">
+        <form action="/api/authenticate" method="post" data-testid="auth-login-form">
           <div class="mb-4">
             <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
             <input type="email" name="email" placeholder="admin@example.com"
@@ -47,19 +47,5 @@ defmodule AuthDemo.Pages.Login do
       </div>
     </div>
     """
-  end
-
-  def authenticate(req) do
-    email = req.body["email"]
-    password = req.body["password"]
-
-    if email == "admin@example.com" and password == "password" do
-      Session.put(:user, %{"name" => "Admin User", "email" => email})
-      Flash.put(:success, "Welcome back, Admin User!")
-      Nex.redirect("/dashboard")
-    else
-      Flash.put(:error, "Invalid email or password.")
-      Nex.redirect("/login")
-    end
   end
 end

@@ -1,13 +1,13 @@
 defmodule <%= @module_name %>.Pages.Index do
-  use Nex
+  use Nex.Page
 
-  def mount(_req), do: %{title: "Welcome to <%= @module_name %>", count: Nex.Store.get(:count, 0)}
+  def mount(), do: %{title: "Welcome to <%= @module_name %>", count: 0}
 
-  def render(assigns) do
+  def render() do
     ~H"""
     <div class="space-y-8 max-w-2xl mx-auto">
       <div class="text-center py-12 bg-base-100 rounded-3xl shadow-sm border border-base-300">
-        <h1 class="text-5xl font-black mb-4 tracking-tight text-primary">Nex + HTMX</h1>
+        <h1 class="text-5xl font-black mb-4 tracking-tight text-primary">Nex + LiveView</h1>
         <p class="text-lg text-base-content/60 mb-8">The simplest way to build modern web apps with Elixir.</p>
         <div class="flex flex-col items-center gap-4">
           <div id="counter-display" class="stat place-items-center bg-base-200 rounded-xl w-48 py-4 border border-base-300">
@@ -15,11 +15,8 @@ defmodule <%= @module_name %>.Pages.Index do
             <div class="stat-value text-4xl font-mono tracking-tighter">{@count}</div>
           </div>
           <div class="flex gap-2">
-            <button class="btn btn-primary btn-lg shadow-lg" hx-post="/increment" hx-target="#counter-display" hx-indicator="#loading-spinner">Increment</button>
-            <button class="btn btn-ghost btn-lg" hx-post="/reset" hx-target="#counter-display">Reset</button>
-          </div>
-          <div id="loading-spinner" class="htmx-indicator">
-            <span class="loading loading-spinner loading-sm text-primary"></span>
+            <button class="btn btn-primary btn-lg shadow-lg" phx-click="increment">Increment</button>
+            <button class="btn btn-ghost btn-lg" phx-click="reset">Reset</button>
           </div>
         </div>
       </div>
@@ -39,18 +36,6 @@ defmodule <%= @module_name %>.Pages.Index do
     """
   end
 
-  def increment(_req), do: counter(Nex.Store.update(:count, 0, &(&1 + 1)), true)
-
-  def reset(_req) do
-    Nex.Store.put(:count, 0)
-    counter(0, false)
-  end
-
-  defp counter(count, animated?) do
-    assigns = %{count: count, animated?: animated?}
-    ~H"""
-    <div class="stat-title text-base-content/50 uppercase tracking-widest text-xs font-bold">Current Count</div>
-    <div class={["stat-value text-4xl font-mono tracking-tighter", @animated? && "text-primary animate-bounce-short"]}>{@count}</div>
-    """
-  end
+  def increment(state), do: %{count: state.count + 1}
+  def reset(_state), do: %{count: 0}
 end

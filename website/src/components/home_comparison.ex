@@ -14,13 +14,13 @@ defmodule NexWebsite.Components.HomeComparison do
         <div class="grid md:grid-cols-3 gap-5">
           <div class="p-7 rounded-2xl" style="background: white; border: 1px solid #EBEBEB;">
             <h3 class="font-bold mb-3 text-lg" style="color: #111;">vs Phoenix</h3>
-            <p class="text-sm leading-relaxed mb-4" style="color: #555;">Phoenix is powerful and battle-tested. Nex is for when you want server-side rendering without LiveView's complexity. No channels, no PubSub, no Contexts — just pages and actions.</p>
+            <p class="text-sm leading-relaxed mb-4" style="color: #555;">Nex uses Phoenix LiveView for interactive pages. The file path defines the route, and Nex sets up the endpoint and browser client.</p>
             <p class="text-xs font-semibold" style="color: #9B7EBD;">Best for: Rapid prototypes, indie projects, AI-assisted development</p>
           </div>
           <div class="p-7 rounded-2xl" style="background: white; border: 1px solid #EBEBEB;">
             <h3 class="font-bold mb-3 text-lg" style="color: #111;">vs React / Next.js</h3>
-            <p class="text-sm leading-relaxed mb-4" style="color: #555;">Frontend frameworks require JavaScript expertise, build tooling, and client-side state management. Nex uses HTMX for interactivity — no virtual DOM, no hydration, no bundle size.</p>
-            <p class="text-xs font-semibold" style="color: #9B7EBD;">Best for: Server-rendered apps, zero-JS philosophy, Elixir teams</p>
+            <p class="text-sm leading-relaxed mb-4" style="color: #555;">A Nex.Page module keeps state on the server. Write the event handler and the HEEx that displays its result in the same file.</p>
+            <p class="text-xs font-semibold" style="color: #9B7EBD;">Best for: Server-rendered apps, LiveView forms, Elixir teams</p>
           </div>
           <div class="p-7 rounded-2xl" style="background: white; border: 1px solid #EBEBEB;">
             <h3 class="font-bold mb-3 text-lg" style="color: #111;">vs Rails</h3>

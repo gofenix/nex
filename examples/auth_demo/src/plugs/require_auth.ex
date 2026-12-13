@@ -3,12 +3,13 @@ defmodule AuthDemo.Plugs.RequireAuth do
 
   # Public paths that don't require authentication
   @public_prefixes [["login"], ["static"], ["nex"]]
-  @public_exact [[]]
+  @public_exact [[], ["api", "authenticate"], ["api", "set_theme"]]
 
   def init(opts), do: opts
 
   def call(conn, _opts) do
     path = conn.path_info
+
     public? =
       path in @public_exact or
         Enum.any?(@public_prefixes, fn p -> List.starts_with?(path, p) end)

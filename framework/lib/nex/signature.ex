@@ -2,17 +2,29 @@ defmodule Nex.Signature do
   @moduledoc false
 
   # Read lexical aliases and literal values without expanding or running application macros.
-  def definitions(ast, expected) do
-    collect(ast, %{}, fn
-      {:defmodule, _, [module, [do: body]]}, aliases ->
-        if is_nil(expected) or String.trim_leading(Macro.to_string(module), "Elixir.") == expected,
-          do: collect(body, aliases, &definition/2),
-          else: []
+  def definitions(ast, expected), do: inspect_module(ast, expected).defs
 
-      _, _ ->
-        []
-    end)
+  def inspect_module(ast, expected) do
+    entries =
+      collect(ast, %{}, fn
+        {:defmodule, _, [module, [do: body]]}, aliases ->
+          if is_nil(expected) or
+               String.trim_leading(Macro.to_string(module), "Elixir.") == expected,
+             do: collect(body, aliases, &entry/2),
+             else: []
+
+        _, _ ->
+          []
+      end)
+
+    %{live?: :live in entries, defs: Enum.reject(entries, &(&1 == :live))}
   end
+
+  defp entry({:use, _, [{:__aliases__, _, parts} | _]}, aliases) do
+    if resolve(parts, aliases) == [:Nex, :Page], do: [:live], else: []
+  end
+
+  defp entry(expression, aliases), do: definition(expression, aliases)
 
   defp collect(ast, aliases, callback) do
     expressions =

@@ -5,7 +5,7 @@ defmodule EnergyDashboard.E2ETest do
     client: client,
     example_config: example
   } do
-    {home, _jar} = HTTP.get(client, "/")
+    {home, jar} = HTTP.get(client, "/")
     assert_has_test_id(home.body, "energy-dashboard-page")
     assert_has_test_id(home.body, "energy-price")
     assert_has_test_id(home.body, "energy-time")
@@ -24,5 +24,11 @@ defmodule EnergyDashboard.E2ETest do
     assert Enum.at(events, 1).data =~ ~r/^\d{2}:\d{2}:\d{2} UTC$/
     assert Enum.at(events, 2).data =~ ~r/^\d+$/
     assert Enum.at(events, 2).data != Enum.at(events, 5).data
+
+    {socket, topic} = NexExamplesTestSupport.Live.join(example, home.body, jar)
+    assert_receive {:ws_text, update}, 3000
+    assert [_, _, ^topic, "diff", diff] = Jason.decode!(update)
+    assert inspect(diff) =~ ~r/\d{2}:\d{2}:\d{2} UTC/
+    WebSocketClient.close(socket)
   end
 end

@@ -8,7 +8,7 @@ defmodule Todos.Pages.IndexTest do
     ]
 
     html =
-      Todos.Pages.Index.render(%{todos: todos})
+      Todos.Pages.Index.render(%{todos: todos, form_id: 0})
       |> Phoenix.HTML.Safe.to_iodata()
       |> IO.iodata_to_binary()
 

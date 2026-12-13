@@ -116,6 +116,8 @@ Suspected security vulnerabilities must:
 ## Article VI: The "Zero Boilerplate" Promise
 
 Nex commits to handling common web application concerns automatically:
+- File routing for native pages and interactive `Nex.Page` modules
+- LiveView endpoint setup and client scripts for interactive pages
 - CSRF protection
 - Asset versioning
 - Hot reloading in development

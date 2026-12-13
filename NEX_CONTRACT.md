@@ -7,10 +7,10 @@ Framework code, `mix nex.check`, `Nex.Test`, `mix nex.new` templates, `AGENTS.md
 
 ## 1. Request Contract (`Nex.Req`)
 
-Every request entry point in Nex receives a `%Nex.Req{}` struct:
+Native HTTP handlers and request-aware mounts receive a `%Nex.Req{}` struct:
 
-- **Page mount**: `def mount(req)` (or `def mount(_req)`)
-- **Page action**: `def action_name(req)` (or `def action_name(_req)`)
+- **Native page mount**: `def mount(req)` (or `def mount(_req)`)
+- **Plain SSR page action**: `def action_name(req)` (or `def action_name(_req)`)
 - **API handler**: `def get(req)`, `def post(req)`, `def put(req)`, `def patch(req)`, `def delete(req)`
 
 ### Fields
@@ -27,20 +27,22 @@ Every request entry point in Nex receives a `%Nex.Req{}` struct:
 
 Path segments are decoded once, so `%252F` becomes `%2F`. Repeated top-level query keys preserve order, so `?tag=a&tag=b` gives `req.query["tag"] == ["a", "b"]`.
 
-### HTMX Request Inspection (`Nex.HTMX`)
+### Interactive page contract
 
-- `Nex.HTMX.request?(req)` — `true` when `HX-Request` header is present and not `"false"`.
-- `Nex.HTMX.boosted?(req)` — `true` when `HX-Boosted` header is `"true"`.
-- `Nex.HTMX.target(req)` — value of `HX-Target` header or `nil`.
-- `Nex.HTMX.trigger_name(req)` — value of `HX-Trigger-Name` header or `nil`.
-- `Nex.HTMX.trigger_id(req)` — value of `HX-Trigger` header or `nil`.
-- `Nex.HTMX.current_url(req)` — value of `HX-Current-URL` header or `nil`.
+Use `Nex.Page` for interactive pages under `src/pages/`. Nex routes the file and supplies the LiveView endpoint and client scripts automatically. Keep deployment settings in `.env`.
+
+- Return a map from `mount()` or `mount(req)`. Use `req.query` for path and query parameters. The LiveView mount request reconstructs the URL and query, with empty headers, cookies and private data. Mount runs for the initial render and again on connection. Keep writes in authorized events.
+- Write `def render()` with implicit HEEx assigns such as `{@count}`.
+- Literal `phx-click`, `phx-change` and `phx-submit` names in the page template register events. For events emitted by external components, declare `events [:increment]` in the page module.
+- Implement `increment(state)` or `add_todo(params, state)`. Return a map containing only changed keys. Nex merges the patch into page state and LiveView updates the rendered HTML. Event names never create HTTP routes.
+
+Use `Nex` for native SSR, static generation, incremental static regeneration (ISR), components and APIs. Only plain SSR pages expose native HTTP form handlers.
 
 ---
 
 ## 2. Response Contract (`Nex.Response` & Single Responder Pipeline)
 
-Pages, Page Actions, and API Handlers share one unified response pipeline (`Nex.Handler.Responder`).
+Native pages, SSR form handlers, and API Handlers share one unified response pipeline (`Nex.Handler.Responder`).
 
 ### Constructors & Pipe Helpers (`Nex`)
 
@@ -50,32 +52,15 @@ All response constructors return `%Nex.Response{}`:
 - `Nex.json(data, opts \\ [])` — JSON-encodes every value, including strings, with `application/json`.
 - `Nex.raw_json(encoded, opts \\ [])` — sends pre-encoded JSON bytes unchanged.
 - `Nex.text(text, opts \\ [])` — plain text with `text/plain`.
-- `Nex.empty(opts \\ [])` — empty `text/html` body (`""`) with status `200` by default (so HTMX swaps clear targets cleanly; pass `status: 204` for no-content APIs).
-- `Nex.redirect(to, opts \\ [])` — HTMX-aware everywhere:
-  - When `HX-Request` is present: HTTP `200` with `hx-redirect: to`.
-  - Otherwise: HTTP `status` (default `302`) with `location: to`.
-- `Nex.refresh(opts \\ [])` — HTMX-aware everywhere:
-  - When `HX-Request` is present: HTTP `200` with `hx-refresh: "true"`.
-  - Otherwise: HTTP `302` with `location` set to `opts[:to]` or current request path (`"/"` fallback).
+- `Nex.empty(opts \\ [])` — empty `text/html` body (`""`) with status `200` by default. Pass `status: 204` for no content.
+- `Nex.redirect(to, opts)` sends an HTTP redirect with a Location header (default 302).
 - `Nex.status(code, body \\ "")` / `Nex.status(%Nex.Response{}, code)` — constructs or updates status code.
 - `Nex.header(%Nex.Response{}, key, value)` — sets a response header (lowercased key).
 - `Nex.stream(callback)` — Server-Sent Events (`text/event-stream`) stream formatted identically across Page Actions and API Handlers.
 
-### HTMX Response Helpers (`Nex.HTMX`)
+### Allowed HTTP Return Values
 
-Pipe-friendly helpers accepting either `%Nex.Response{}`, `%Phoenix.LiveView.Rendered{}` (`~H"..."`), or HTML binary, returning `%Nex.Response{}`:
-
-- `push_url(resp, url)`
-- `replace_url(resp, url)`
-- `trigger(resp, event, detail \\ nil)`
-- `trigger_after_swap(resp, event, detail \\ nil)`
-- `trigger_after_settle(resp, event, detail \\ nil)`
-- `retarget(resp, selector)`
-- `reswap(resp, swap_style)`
-
-### Allowed Return Values
-
-- **`mount(req)`**:
+- **Native `mount(req)`**:
   - Plain map `%{...}` (not a struct) → renders `render(assigns)` wrapped in `_app.ex` and `_document.ex`.
   - `%Nex.Response{}` → handled by `Nex.Handler.Responder` (e.g. `Nex.redirect("/login")`, `Nex.status(404)`). When status is `>= 400` and body is `""`, renders the standard error page for that status.
 - **Page Action `create(req)` and API Handler `get/post/put/patch/delete(req)`**:
@@ -94,7 +79,7 @@ Pipe-friendly helpers accepting either `%Nex.Response{}`, `%Phoenix.LiveView.Ren
 
 Routes are discovered strictly from the filesystem:
 
-- `src/pages/**/*.ex` → `GET` page routes and `POST`/`PUT`/`PATCH`/`DELETE` page actions.
+- `src/pages/**/*.ex` → `GET` page routes. Plain SSR pages also support `POST`/`PUT`/`PATCH`/`DELETE` page actions.
 - `src/api/**/*.ex` → HTTP method handlers (`get/1`, `post/1`, `put/1`, `patch/1`, `delete/1`) under `/api/*`, and WebSocket handlers under `/ws/*`.
 - `src/components/**/*.ex` → reusable components (not routed).
 
@@ -107,7 +92,7 @@ Segment priority from highest to lowest:
 
 Both catch-all forms must be the final route segment. `[...path]` requires one or more segments. `[[...path]]` accepts zero or more.
 
-### Explicit Action Paths
+### Explicit Action Paths for Plain SSR
 
 Use a public function such as `def create(req)` for a Page Action. Name the argument `req` or `_req`, or match `%Nex.Req{}` explicitly. Rename `def create(request)` or `def create(_)` before upgrading. Nex excludes ordinary functions such as `def helper(value)` from the action list. There is no action macro. Keep helpers private with `defp`. Nex reserves `mount`, `render`, `layout`, `head`, `render_mode`, and `paths` for the page lifecycle.
 
@@ -123,7 +108,7 @@ Action paths are resolved from the effective request path — **never rewritten 
 - Multi segment `POST /todos/create` → `Pages.Todos.Index.create/1` (or `Pages.Todos.create/1`)
 - Dynamic segment `POST /users/42/save` → `Pages.Users.Id.save/1` with `req.query["id"] == "42"`
 
-HTMX requests, standard HTML `<form>` submissions, `curl`, and `Nex.Test` therefore behave identically.
+Standard HTML `<form>` submissions, `curl`, and `Nex.Test` therefore behave identically.
 
 ---
 
@@ -131,21 +116,20 @@ HTMX requests, standard HTML `<form>` submissions, `curl`, and `Nex.Test` theref
 
 ### Rendering and navigation
 
-Pages default to request-time rendering (`:ssr`). For public content, use `def render_mode, do: :static` or `def render_mode, do: {:revalidate, 60}` to allow regeneration after 60 seconds. Dynamic routes in either mode require `paths/0` to return a list of unique maps with string keys matching the route parameters, for example `def paths, do: [%{"slug" => "intro"}]` for `[slug].ex`. Use lists of strings for catch-all values. Unlisted paths return 404.
+Native pages default to request-time rendering (`:ssr`). For public content, use `def render_mode, do: :static` or `def render_mode, do: {:revalidate, 60}` to allow regeneration after 60 seconds. Dynamic routes in either mode require `paths/0` to return a list of unique maps with string keys matching the route parameters, for example `def paths, do: [%{"slug" => "intro"}]` for `[slug].ex`. Use lists of strings for catch-all values. Unlisted paths return 404.
 
 The interval in `{:revalidate, seconds}` must be a positive integer. The next request after expiry triggers regeneration on that node. Keep personalized content, including flash messages, on SSR pages. See [Static rendering](website/priv/docs/static_rendering.md).
 
-Use `<.link href="/docs">Docs</.link>` for HTMX navigation. Give a persistent element the same unique `id` and `hx-preserve` on both pages. Add `prefetch={true}` to warm a public static or ISR page on hover or keyboard focus. Root-relative, same-origin links without a query or fragment qualify. The credential-free GET follows no redirects and prepares the HTML on the serving node. Overlapping requests share a fetch, and later attempts can retry failures or refresh expired entries. Clicking still sends a normal HTMX GET through middleware, checks ISR freshness and receives full HTML with a fresh page ID and CSRF token.
+Use ordinary links such as `<a href="/docs">Docs</a>` for full page navigation.
 
 ### Layouts
 
-- **HTMX** is the sole official first-class frontend protocol.
 - Page shell uses two-phase convention layouts:
   - `src/pages/_app.ex` (`MyApp.Pages.App`) — optional app chrome wrapper receiving page assigns + `@inner_content`. Pages may opt out with `def layout, do: :none` or specify a custom module.
   - `src/pages/_document.ex` (`MyApp.Pages.Document`) — optional HTML document shell.
   - Optional page `head(assigns)` returns HEEx for the document head. A page title replaces the document title.
   - Legacy `MyApp.Layouts` is removed.
-- `use Nex` imports HEEx (`~H`, `render_slot`), `raw/1`, `Nex.CSRF`, `Nex.Helpers`, `Nex.HTMX`, and aliases `Nex.Cookie`, `Nex.Session`, `Nex.Flash` consistently across Pages, Components, Layouts, and APIs (APIs may return JSON or HTMX HTML partials with `~H`).
+- `use Nex` imports HEEx (`~H`, `render_slot`), `raw/1`, `Nex.CSRF`, `Nex.Helpers`, and aliases `Nex.Cookie`, `Nex.Session`, `Nex.Flash` consistently across Pages, Components, Layouts, and APIs (APIs may return JSON or HTML with `~H`).
 
 ---
 
@@ -180,5 +164,5 @@ mix do loadpaths --no-compile + nex.check --json > check.json
 mix do loadpaths --no-compile + nex.routes --json > routes.json
 ```
 
-- `mix nex.check [--json]` validates discovered routes, HEEx `hx-*` targets, and handler signatures statically. Checks reject literal request arguments such as `def create("todo")` and missing files for literal `hx-get="/static/..."` targets under `priv/static/`.
-- `Nex.Test` executes requests through `Nex.Router` with first-class HTMX/CSRF/session assertions.
+- `mix nex.check [--json]` validates discovered routes and handler signatures statically.
+- `Nex.Test` executes requests through `Nex.Router` with CSRF and session assertions.

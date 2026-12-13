@@ -35,7 +35,7 @@ Visit `http://localhost:4000` to see your app running.
 The generator creates a new Nex project with:
 
 - File-based routing structure
-- HTMX integration
+- LiveView integration
 - `AGENTS.md` plus a project-local skill at `.agents/skills/nex-project/SKILL.md`
 - TailwindCSS and DaisyUI for styling
 - Hot reload in development
@@ -53,7 +53,7 @@ With `--starter saas`, it also adds:
 
 ## Verify the generated app
 
-Run `mix nex.check` to validate routes, HTMX targets, and handler signatures. Use `mix nex.check --json` in scripts and CI. Use `Nex.Test` in ExUnit to make requests through the Nex handler and assert HTML, JSON, redirects, and HTMX headers.
+Run `mix nex.check` to validate routes, and handler signatures. Use `mix nex.check --json` in scripts and CI. Use `Nex.Test` in ExUnit to make requests through the Nex handler and assert HTML, JSON, and redirects.
 
 Keep runtime settings in `.env`. Set application-level Nex options with `Nex.Config.configure/1` during application startup or pass them to `{Nex.Supervisor, opts}` when supervising Nex yourself.
 

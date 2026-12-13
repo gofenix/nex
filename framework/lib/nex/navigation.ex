@@ -7,11 +7,11 @@ defmodule Nex.Navigation do
     local = String.starts_with?(href, "/") and not String.starts_with?(href, "//")
     rest = Map.drop(assigns, [:href, :inner_block, :__changed__, :__given__, :__slot__])
     {warm, assets} = hints(prefetch, href, local)
-    assigns = Map.merge(assigns, %{rest: rest, local: local, warm: warm, assets: assets})
+    assigns = Map.merge(assigns, %{rest: rest, warm: warm, assets: assets})
 
     ~H"""
     {Enum.map(@assets, &preload/1)}
-    <a href={@href} hx-boost={if @local, do: "true", else: "false"} data-nex-prefetch={@warm} {@rest}>{render_slot(@inner_block)}</a>
+    <a href={@href} data-nex-prefetch={@warm} {@rest}>{render_slot(@inner_block)}</a>
     """
   end
 
@@ -57,29 +57,6 @@ defmodule Nex.Navigation do
     (() => {
       document.body.dataset.pageId = "#{page_id}";
       document.body.dataset.csrfToken = "#{csrf_token}";
-      if (window.__nexNavigation) return;
-      window.__nexNavigation = true;
-      document.body.addEventListener('htmx:configRequest', function(evt) {
-        evt.detail.headers['X-Nex-Page-Id'] = document.body.dataset.pageId;
-        evt.detail.headers['X-CSRF-Token'] = document.body.dataset.csrfToken;
-      });
-
-      const selector = 'meta[name]:not([name="viewport"]),meta[property],link[rel="canonical"]';
-      const metadata = head => Array.from(head.querySelectorAll(selector), el => el.outerHTML).join('');
-      let current = document.currentScript;
-      current.dataset.head = metadata(document.head);
-      function restore(html) {
-        const marker = document.querySelector('script[data-nex-page]');
-        if (!marker || marker === current) return;
-        current = marker;
-        const parser = new DOMParser();
-        const source = parser.parseFromString(marker.dataset.head ?? html, 'text/html');
-        marker.dataset.head = metadata(source.head);
-        document.head.querySelectorAll(selector).forEach(el => el.remove());
-        source.head.querySelectorAll(selector).forEach(el => document.head.append(el));
-      }
-      document.addEventListener('htmx:afterSwap', e => restore(e.detail.xhr?.responseText));
-      document.addEventListener('htmx:historyRestore', e => restore(e.detail.serverResponse));
       const pending = new Set();
       function warm(event) {
         const anchor = event.target.closest?.('a[data-nex-prefetch]');

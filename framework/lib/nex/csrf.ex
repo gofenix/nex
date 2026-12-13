@@ -22,8 +22,6 @@ defmodule Nex.CSRF do
   @doc "Returns an HTML hidden input tag with the CSRF token."
   def csrf_input_tag,
     do: {:safe, ~s(<input type="hidden" name="#{@token_key}" value="#{get_token()}" />)}
-  @doc "Returns a JSON string for the hx-headers attribute."
-  def hx_headers, do: ~s({"#{@header_name}": "#{get_token()}"})
   @doc "Returns a CSRF meta tag for JavaScript clients."
   def meta_tag, do: {:safe, ~s(<meta name="csrf-token" content="#{get_token()}" />)}
   @doc "Validates the CSRF token submitted with a request."
@@ -32,7 +30,8 @@ defmodule Nex.CSRF do
   def validate(conn) do
     case submitted_token(conn) do
       token when token in [nil, ""] -> {:error, :missing_token}
-      token -> verify(token)
+      token when is_binary(token) -> verify(token)
+      _ -> {:error, :invalid_token}
     end
   end
   defp verify(token) do
@@ -52,6 +51,13 @@ defmodule Nex.CSRF do
 
   def protected_method?(method) when is_binary(method),
     do: String.downcase(method) in ["post", "put", "patch", "delete"]
+  defp submitted_token(%Nex.Req{headers: headers, body: body}) do
+    case Map.get(headers || %{}, @header_name) do
+      token when token in [nil, ""] -> token_param(body)
+      token -> token
+    end
+  end
+
   defp submitted_token(conn) do
     case List.keyfind(conn.req_headers, @header_name, 0) do
       {@header_name, token} when is_binary(token) and token != "" -> token

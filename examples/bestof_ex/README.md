@@ -100,4 +100,3 @@ MIX_ENV=prod mix nex.start
 
 - [Nex Documentation](https://hexdocs.pm/nex_core)
 - [Nex GitHub](https://github.com/gofenix/nex)
-- [HTMX](https://htmx.org)

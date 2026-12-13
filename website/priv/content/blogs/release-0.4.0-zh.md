@@ -6,8 +6,6 @@
 
 ## 什么是 Nex？
 
-**Nex** 是一个基于 HTMX 的极简 Elixir Web 框架，专为快速原型开发、独立开发者（Indie Hackers）以及 AI 时代而设计。
-
 虽然 Phoenix 是 Elixir 企业级应用当之无愧的王者，但它也带来了陡峭的学习曲线和大量的样板代码。Nex 采取了完全不同的方法，它深受 Next.js 等现代元框架的启发，但建立在坚如磐石的 Erlang 虚拟机（BEAM）基础之上。
 
 我们的核心理念是：**约定优于配置，零样板代码（Zero Boilerplate）**。
@@ -15,7 +13,6 @@
 ### Nex 的核心特性
 
 *   **文件系统路由**：你的文件系统就是你的路由器。只需在 `src/pages/` 目录下创建一个文件，你立刻就获得了一个路由。它支持静态路由（`index.ex`）、动态参数（`[id].ex`）以及全捕获路由（`[...path].ex`）。
-*   **Action 交互（零 JS）**：由 HTMX 提供动力支持。你可以在 Page 模块中直接编写诸如 `def increment(req)` 这样的函数，然后在 HTML 中通过 `hx-post="/increment"` 直接调用它。无需定义单独的 API 端点，也完全不需要写客户端 JavaScript。
 *   **原生实时推送（SSE & WebSockets）**：原生的 Server-Sent Events（`Nex.stream/1`）和 WebSockets 支持，让你只需几行代码就能轻松构建 AI 流式响应或实时聊天应用。
 *   **瞬态状态管理**：内置基于 ETS 内存表的状态存储（`Nex.Store` 和 `Nex.Session`）。状态通过 `page_id` 进行隔离，完美解决了传统 Session 机制中常见的“脏状态”残留问题。
 *   **为 AI 而生（Vibe Coding）**：我们设计的框架非常容易被 LLM（大语言模型）理解。你完全可以对 AI 说：“用 Nex 给我建一个 Todo 应用”，它就能为你生成一个完全可用的、单文件形式的 Page 模块。

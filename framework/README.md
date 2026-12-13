@@ -1,15 +1,14 @@
 # Nex
  
- **The simplest way to build HTMX apps in Elixir**
+ **File-based routing and LiveView for Elixir**
  
- Nex is a minimalist, HTMX-first toolkit for building server-rendered Elixir apps fast.
+ Build interactive pages with `use Nex.Page` and serve HTML or JSON with `use Nex`.
 
  ## Why Nex
  
  Nex is built for developers who want to ship real products without dragging in SPA complexity or framework ceremony.
  
- - **HTMX-first** — server-rendered UX without a large frontend stack
- - **Minimal API surface** — one `use Nex` entry point for pages, APIs, and components
+ - **LiveView** — handle browser events in Elixir and render updates with HEEx
  - **File-based routing** — routes come from the filesystem, not route config
  - **Fast iteration** — hot reloading, simple project structure, and low boilerplate
  - **AI-friendly locality** — UI and behavior live close together, which makes the codebase easier for both humans and agents to modify
@@ -20,7 +19,7 @@
  
  - indie products
  - internal tools and dashboards
- - HTMX-first web apps
+ - interactive web apps
  - JSON APIs and streaming endpoints
  - teams that want SSR with less complexity
  
@@ -31,6 +30,8 @@
  - the best fit for complex SPAs
  
 ## Quick Start
+
+The LiveView examples target this checkout. If your installed package lacks `Nex.Page`, point the generated app’s `nex_core` dependency at the local `framework/` directory and run `mix deps.get`.
 
 ```bash
 mix archive.install hex nex_new
@@ -80,16 +81,20 @@ mix nex.new my_app --starter saas
  - Dynamic segments like `[id]`, `[slug]`, and `[...path]`
  - Convention-over-configuration module structure
  
- ### HTMX and SSR
+ ### LiveView and native rendering
 
-- HTML-first rendering with HEEx templates
-- HTMX integration out of the box (`Nex.HTMX` helpers for inspecting requests and controlling swaps, history, and events)
-- Automatic CSRF handling for state-changing requests
-- Partial updates without SPA plumbing
- 
+Use `Nex.Page` for interactive pages under `src/pages/`. Nex routes the file and supplies the LiveView endpoint and client scripts automatically. Keep deployment settings in `.env`.
+
+- Return a map from `mount()` or `mount(req)`. Use `req.query` for path and query parameters.
+- Write `def render()` with implicit HEEx assigns such as `{@count}`.
+- Literal `phx-click`, `phx-change` and `phx-submit` names in the page template register events. For events emitted by external components, declare `events [:increment]` in the page module.
+- Implement `increment(state)` or `add_todo(params, state)`. Return a map containing only changed keys. Nex merges the patch into page state and LiveView updates the rendered HTML. Event names never create HTTP routes.
+
+Use `Nex` for native SSR, static generation, incremental static regeneration (ISR), components and APIs. Only plain SSR pages expose native HTTP form handlers.
+
  ### APIs and Realtime
  
- - Shared `Nex.Req` for page mounts, actions, and APIs. Read path and query params from `req.query` and submitted data from `req.body`.
+ - Shared `Nex.Req` for HTTP page mounts, SSR form handlers, and APIs. Read path and query params from `req.query` and submitted data from `req.body`.
  - Shared response constructors and `Nex.Handler.Responder` for HTML, JSON, redirects, and streams
  - Native SSE streaming with `Nex.stream/1`
  - WebSocket support for user-defined handlers
@@ -97,10 +102,9 @@ mix nex.new my_app --starter saas
  
  ### Developer Experience
 
- - Unified `use Nex` entry point
  - Low-boilerplate layouts and page modules
  - `AGENTS.md` bootstrap plus a project-local `SKILL.md` for AI assistants
- - `mix nex.check` validates routes, HTMX targets, and handler signatures. Use `--json` for machine-readable results.
+ - `mix nex.check` validates routes and handler signatures. Use `--json` for machine-readable results.
  - `Nex.Test` exercises requests through the real handler pipeline.
  - Built-in static file serving
  - Example gallery and product-shaped apps in the same repository
@@ -133,36 +137,25 @@ If you want the fastest path into Nex, use this sequence:
  Browse the gallery in [`examples/`](examples/). The canonical example metadata now lives in [`examples/catalog.exs`](examples/catalog.exs), which drives the website, CI matrix, and batch verification scripts.
  
  ## A Tiny Example
- 
- ```elixir
- defmodule MyApp.Pages.Index do
-   use Nex
- 
-   def mount(_req) do
-     %{count: Nex.Store.get(:count, 0)}
-   end
- 
-   def render(assigns) do
-     ~H"""
-     <div>
-       <h1>Counter</h1>
-       <div id="counter-display">{@count}</div>
-       <button hx-post="/increment" hx-target="#counter-display" hx-swap="outerHTML">+</button>
-     </div>
-     """
-   end
- 
-   def increment(_req) do
-     count = Nex.Store.update(:count, 0, &(&1 + 1))
-     assigns = %{count: count}
 
-     ~H"""
-     <div id="counter-display">{@count}</div>
-     """
-   end
- end
- ```
- 
+Save this as `src/pages/index.ex` and open `/`. Each connected page has its own counter.
+
+```elixir
+defmodule MyApp.Pages.Index do
+  use Nex.Page
+
+  def mount(), do: %{count: 0}
+
+  def render() do
+    ~H"""
+    <button phx-click="increment">Count: {@count}</button>
+    """
+  end
+
+  def increment(state), do: %{count: state.count + 1}
+end
+```
+
  ## Documentation and Packages
  
  - [Nex v0.5 Contract](NEX_CONTRACT.md)

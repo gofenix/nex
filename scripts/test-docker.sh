@@ -27,7 +27,9 @@ cd "$tmp/docker_demo"
 # Exercise the unpublished framework without sending the checkout or local secrets.
 mkdir nex_core
 cp -R "$root/framework/lib" "$root/framework/mix.exs" nex_core/
-cp "$root/framework/mix.lock" .
+if [[ -f "$root/framework/mix.lock" ]]; then
+  cp "$root/framework/mix.lock" .
+fi
 sed -E 's/\{:nex_core, "[^"]+"\}/{:nex_core, path: "nex_core"}/' mix.exs > mix.local
 mv mix.local mix.exs
 grep -Fq '{:nex_core, path: "nex_core"}' mix.exs
@@ -55,7 +57,9 @@ check_http() {
   fi
   echo "HTTP $status $path matched '$content'"
 }
-check_http 200 / 'Nex + HTMX'
+check_http 200 / 'Nex + LiveView'
+check_http 200 / 'data-phx-session='
+check_http 200 / 'phx-click="increment"'
 check_http 200 '/api/hello?name=Docker' 'Hello, Docker!'
 check_http 201 /api/hello 'Hello, Release! Welcome to Nex.' \
   -H 'Content-Type: application/json' -d '{"name":"Release"}'

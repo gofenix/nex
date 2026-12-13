@@ -89,9 +89,8 @@ defmodule MyApp.Pages.Document do
         <meta charset="UTF-8" />
         <title>{@title}</title>
         <script src="https://cdn.tailwindcss.com"></script>
-        <script src="https://unpkg.com/htmx.org@2"></script>
       </head>
-      <body hx-boost="true">
+      <body>
         <nav>...</nav>
         <main>
           {raw(@inner_content)}
@@ -103,10 +102,41 @@ defmodule MyApp.Pages.Document do
 end
 ```
 
-> **Zero boilerplate**: Nex automatically injects `<meta name="csrf-token">` into `</head>` and the HTMX CSRF configuration script before `</body>`. You do not need to add them manually.
+Nex supplies the LiveView endpoint and client scripts automatically.
 
 ## 4. Component Reuse Patterns
 
 1.  **Single-File Components**: For UI fragments used only on the current page, you can define private functions (e.g., `defp my_widget(assigns)`) directly at the bottom of the page module.
 2.  **Global Libraries**: Centralize common base components (buttons, inputs, cards) in `src/components/`.
 3.  **Zero-Config Import**: Since `use Nex` automatically imports necessary macros for you, you don't need to manually `import Phoenix.Component`.
+
+## 5. Events from another module
+
+A button defined in a separate component module can emit `phx-click="increment"`. Register that name explicitly on the owning page because its template contains only the component call.
+
+```elixir
+defmodule MyApp.Components.Controls do
+  use Nex
+
+  def button(assigns) do
+    ~H"""
+    <button phx-click="increment">Count: {@count}</button>
+    """
+  end
+end
+
+defmodule MyApp.Pages.Counter do
+  use Nex.Page
+  events [:increment]
+
+  def mount(), do: %{count: 0}
+
+  def render() do
+    ~H"""
+    <MyApp.Components.Controls.button count={@count} />
+    """
+  end
+
+  def increment(state), do: %{count: state.count + 1}
+end
+```

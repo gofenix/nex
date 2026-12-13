@@ -31,29 +31,22 @@ defmodule EnergyDashboard.Api.EnergyStream do
   end
 
   defp stream_loop(send) do
-    # Calculate current time
-    now = DateTime.utc_now()
-    hour_start = %{now | minute: 0, second: 0, microsecond: {0, 0}}
-    current_offset = DateTime.diff(now, hour_start)
-
-    # Calculate price based on time within the hour (0-3599 seconds)
-    # This ensures all clients see the same price at the same absolute time
-    price = calculate_price(current_offset)
-
-    # Send price update
-    send.(%{event: "price", data: format_price(price)})
-
-    # Send time update
-    send.(%{event: "time", data: format_time(now)})
-
-    # Send data points (simulated)
-    send.(%{event: "data_points", data: "#{current_offset}"})
+    sample = sample()
+    send.(%{event: "price", data: sample.price})
+    send.(%{event: "time", data: sample.time})
+    send.(%{event: "data_points", data: to_string(sample.offset)})
 
     # Wait 1 second before next update
     Process.sleep(1000)
 
     # Continue streaming
     stream_loop(send)
+  end
+
+  def sample do
+    now = DateTime.utc_now()
+    offset = now.minute * 60 + now.second
+    %{price: format_price(calculate_price(offset)), time: format_time(now), offset: offset}
   end
 
   # Calculate price based on seconds within the hour
@@ -68,11 +61,8 @@ defmodule EnergyDashboard.Api.EnergyStream do
     secondary_wave = :math.sin(angle * 3) * 0.3
     tertiary_wave = :math.sin(angle * 7) * 0.15
 
-    # Add some randomness (±5%)
-    random_factor = (:rand.uniform() - 0.5) * 0.1
-
     # Calculate final price
-    variation = (primary_wave + secondary_wave + tertiary_wave + random_factor) * @price_variance
+    variation = (primary_wave + secondary_wave + tertiary_wave) * @price_variance
     price = @base_price + variation
 
     # Ensure price is positive

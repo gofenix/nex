@@ -1,15 +1,14 @@
 defmodule Nex do
-  @moduledoc "Nex - A minimalist Elixir web framework powered by HTMX."
+  @moduledoc "Nex - A minimalist Elixir web framework powered by Phoenix LiveView."
 
   alias Nex.Response
-  @doc "Unified macro for all Nex modules."
+  @doc "Common helpers for HTTP APIs, layouts, components, and static pages. Use Nex.Page for LiveView pages."
   defmacro __using__(_opts) do
     quote do
       import Phoenix.Component, only: [sigil_H: 2, render_slot: 1, render_slot: 2]
       import Phoenix.HTML, only: [raw: 1]
-      import Nex.CSRF, only: [csrf_input_tag: 0, hx_headers: 0, meta_tag: 0, get_token: 0]
+      import Nex.CSRF, only: [csrf_input_tag: 0, meta_tag: 0, get_token: 0]
       import Nex.Helpers
-      import Nex.HTMX
       alias Nex.Cookie
       alias Nex.Session
       alias Nex.Flash
@@ -54,18 +53,6 @@ defmodule Nex do
       status: Keyword.get(opts, :status, 302),
       headers: Map.put(Keyword.get(opts, :headers, %{}), "location", to)
     )
-  end
-
-  @doc "Refreshes the current page on HTMX requests."
-  @spec refresh(keyword()) :: Response.t()
-  def refresh(opts \\ []) do
-    headers = Map.put(Keyword.get(opts, :headers, %{}), "hx-refresh", "true")
-    headers =
-      case Keyword.get(opts, :to) do
-        nil -> headers
-        to -> Map.put(headers, "location", to)
-      end
-    empty(headers: headers)
   end
 
   @doc "Constructs a text response with a custom status or updates an existing response's status."

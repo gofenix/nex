@@ -10,7 +10,7 @@ defmodule Nex.MixProject do
       deps: deps(),
       # Only applications opting into replicated state include Mnesia in their release.
       elixirc_options: [no_warn_undefined: [:mnesia]],
-      description: "A minimalist Elixir web framework powered by HTMX",
+      description: "A minimalist Elixir web framework powered by Phoenix LiveView",
       package: package(),
       test_ignore_filters: [~r{\Atest/fixtures/}, ~r{_helper\.exs\z}],
       test_coverage: [summary: [threshold: 0]]
@@ -18,15 +18,16 @@ defmodule Nex.MixProject do
   end
 
   def application do
-    [extra_applications: [:logger, :plug]]
+    [extra_applications: [:logger, :plug, :eex]]
   end
 
   defp deps do
     [
       {:bandit, "~> 1.9"},
       {:plug, "~> 1.19"},
+      {:phoenix, "~> 1.7"},
       {:phoenix_html, "~> 4.3"},
-      {:phoenix_live_view, "~> 1.0"},
+      {:phoenix_live_view, "~> 1.1.0"},
       {:jason, "~> 1.4"},
       {:dotenvy, "~> 0.9"},
       {:file_system, "~> 1.0"},

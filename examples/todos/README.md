@@ -13,6 +13,7 @@ Open http://localhost:4000
 
 ## Features
 
-- Add todos with `hx-post="/create_todo"`.
-- Toggle completion with `hx-post="/toggle_todo"`.
-- Delete todos with `hx-post="/delete_todo"`. The action returns `Nex.empty()` so HTMX clears the item.
+- The form submits `create_todo` using `phx-submit`.
+- Each item component sends its ID using `phx-value-id` with `phx-click`.
+- The page registers `events [:toggle_todo, :delete_todo]` because these bindings live in a separate component.
+- Todos live in the connected LiveView process. A full reload starts a new list.

@@ -66,13 +66,12 @@ defmodule Nex.FlashLifecycleTest do
     saved = post("/save")
     assert saved.status in 300..399
     assert get("/hop", from: saved).status in 300..399
-    assert hx_get("/hop", from: saved).status == 200
     assert get("/api/fragment", from: saved, headers: [{"x-nex-page-id", "id"}]).status == 200
     assert get("/static/file.html", from: saved).status == 200
     assert get("/public", from: saved).status == 200
     assert head("/", from: saved).status == 200
     assert get("/", from: saved, headers: [{"x-nex-prefetch", "true"}]).status == 204
-    assert hx_get("/", from: saved).resp_body =~ "saved/saved"
+    assert get("/", from: saved).resp_body =~ "saved/saved"
     refute get("/", from: saved).resp_body =~ "saved"
   end
 

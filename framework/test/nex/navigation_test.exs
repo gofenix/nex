@@ -49,14 +49,13 @@ defmodule Nex.NavigationTest do
     |> IO.iodata_to_binary()
   end
 
-  test "native links boost only local paths and do not prefetch by default" do
+  test "native links do not prefetch by default" do
     html = render("/account", false)
     assert html =~ ~s(href="/account")
     assert html =~ ~s(class="nav")
-    assert html =~ ~s(hx-boost="true")
     assert html =~ ">Visit</a>"
     refute html =~ "prefetch"
-    assert render("https://example.org", true) =~ ~s(hx-boost="false")
+    assert render("https://example.org", true) =~ ~s(href="https://example.org")
   end
 
   test "only public static and ISR pages get a page warmup hint" do

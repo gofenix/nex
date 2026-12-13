@@ -1,6 +1,6 @@
-# Energy Dashboard - Time-Synchronized SSE Example
+# Energy Dashboard - Synchronized LiveView Example
 
-A real-time energy price monitoring dashboard that demonstrates **time-synchronized Server-Sent Events (SSE)** in Nex.
+A real-time energy price monitoring dashboard that demonstrates **Phoenix LiveView** and a standalone **Server-Sent Events (SSE)** endpoint in Nex.
 
 ## Features
 
@@ -8,7 +8,7 @@ A real-time energy price monitoring dashboard that demonstrates **time-synchroni
 - 🎯 **Time Synchronization**: All connected devices see the same data at the same time
 - 📊 **Realistic Simulation**: Uses sine wave patterns to simulate price fluctuations
 - 🎨 **Beautiful UI**: Glassmorphism design with smooth animations
-- 🔄 **Automatic Reconnection**: HTMX handles connection drops gracefully
+- 🔄 **Automatic Reconnection**: LiveView handles connection drops gracefully
 
 ## The Problem This Solves
 
@@ -21,51 +21,9 @@ This example demonstrates how to synchronize all clients to show the same data b
 
 ## How It Works
 
-### 1. Server-Side Time Reference
+The page uses `Nex.Page` with the native LiveView `mount/3` callback. On connected mount it schedules a tick. Each tick reads a new sample, updates the displayed price and UTC time, and schedules the next update. The disconnected render does not start a timer.
 
-In `src/pages/index.ex`, we calculate an offset from the start of the current hour:
-
-```elixir
-def mount(_req) do
-  now = DateTime.utc_now()
-  hour_start = %{now | minute: 0, second: 0, microsecond: {0, 0}}
-  offset_seconds = DateTime.diff(now, hour_start)
-  
-  %{offset: offset_seconds}
-end
-```
-
-### 2. SSE Stream with Absolute Time
-
-In `src/api/energy_stream.ex`, the stream uses the current absolute time to calculate prices:
-
-```elixir
-def get(_req) do
-  Nex.stream(fn send -> stream_loop(send) end)
-end
-
-defp stream_loop(send) do
-  now = DateTime.utc_now()
-  hour_start = %{now | minute: 0, second: 0, microsecond: {0, 0}}
-  current_offset = DateTime.diff(now, hour_start)
-  price = calculate_price(current_offset)
-
-  send.(%{event: "price", data: format_price(price)})
-
-  Process.sleep(1000)
-  stream_loop(send)
-end
-```
-
-### 3. Client-Side Connection
-
-The client connects to the stream and displays updates from the `price` event:
-
-```heex
-<div hx-ext="sse" sse-connect={"/api/energy_stream?offset=#{@offset}"}>
-  <div sse-swap="price">Loading...</div>
-</div>
-```
+The independent `GET /api/energy_stream` SSE endpoint serves clients that want plain event streams. It uses the same time-based price function as the page.
 
 ## Running the Example
 
@@ -114,19 +72,11 @@ tertiary_wave = :math.sin(angle * 7) * 0.15
 
 This creates a smooth, repeating pattern over each hour.
 
-## Performance
-
-This example can handle:
-- **1,000+ concurrent connections** on a small server (1 CPU, 512 MB RAM)
-- **10,000+ concurrent connections** with proper tuning
-
-See the [SSE Performance Guide](../../website/priv/docs/sse_performance.md) for more details.
-
 ## Customization
 
 ### Change Update Frequency
 
-In `energy_stream.ex`:
+Use the delay in `Process.send_after/3` for LiveView. For SSE, edit `energy_stream.ex`.
 ```elixir
 Process.sleep(1000)  # Change to 500 for 2x speed, 2000 for 0.5x speed
 ```
@@ -150,12 +100,11 @@ quaternary_wave = :math.sin(angle * 11) * 0.1
 
 ## Related Examples
 
-- **agent_console**: Real-time chat UI with WebSocket transport
-- **counter**: Basic HTMX interactions
+- **counter**: Basic LiveView interactions
 - **todos**: State management patterns
 
 ## Learn More
 
 - [Nex SSE Documentation](https://github.com/gofenix/nex)
-- [HTMX SSE Extension](https://htmx.org/extensions/server-sent-events/)
+- [Phoenix LiveView](https://hexdocs.pm/phoenix_live_view/Phoenix.LiveView.html)
 - [Server-Sent Events Spec](https://html.spec.whatwg.org/multipage/server-sent-events.html)

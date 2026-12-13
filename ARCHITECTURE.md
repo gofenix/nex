@@ -1,5 +1,14 @@
 # Nex Monorepo Architecture
 
+## Page and API boundaries
+
+Nex discovers pages under `src/pages/` and APIs under `src/api/`. Both page models use the same file routing conventions.
+
+- Native `use Nex` pages render HTML on request, at build time, or with incremental regeneration. Only plain SSR pages expose native HTTP form handlers. These handlers and API methods receive `Nex.Req`.
+- Interactive `use Nex.Page` modules run on Phoenix LiveView. Nex supplies the endpoint and client scripts. The page owns its state, and registered events update that state through map patches. Events do not add HTTP routes.
+
+See the [framework contract](NEX_CONTRACT.md) for callback signatures and registration rules.
+
 ## Root Layout
 
 The Nex repository is a disciplined monorepo with four top-level concerns:

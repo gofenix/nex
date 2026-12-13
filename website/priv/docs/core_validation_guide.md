@@ -6,6 +6,8 @@ The `Nex.Validator` module helps ensure your application receives the correct da
 
 ## Basic Usage
 
+The examples below use plain SSR HTTP handlers. In a LiveView event, validate the submitted params map directly and return errors as a state patch.
+
 The `validate/2` function takes a map of parameters and a keyword list of rules. It returns `{:ok, valid_params}` or `{:error, errors}`.
 
 ```elixir

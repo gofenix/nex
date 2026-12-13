@@ -116,20 +116,6 @@ defmodule Nex.Handler.PageTest do
       assert result.resp_body =~ "<title>Home</title>"
     end
 
-    test "injects an HTMX request listener that sets headers without rewriting the URL" do
-      assert %{status: 200, resp_body: html} = Nex.Handler.handle(conn(:get, "/users/42"))
-
-      assert html =~ "document.body.addEventListener('htmx:configRequest'"
-      assert html =~ "evt.detail.headers['X-Nex-Page-Id'] = document.body.dataset.pageId"
-      assert html =~ "evt.detail.headers['X-CSRF-Token'] = document.body.dataset.csrfToken"
-
-      assert Regex.scan(~r/evt\.detail\.headers\['([^']+)'\]/, html, capture: :all_but_first) ==
-               [["X-Nex-Page-Id"], ["X-CSRF-Token"]]
-
-      refute html =~ "dataset.pagePath"
-      refute html =~ "evt.detail.path"
-    end
-
     test "injects csrf meta tag into <head>" do
       conn = conn(:get, "/")
       result = Page.handle(conn, :get, [])
@@ -145,25 +131,40 @@ defmodule Nex.Handler.PageTest do
       [_, page_id] = Regex.run(~r/dataset\.pageId = "([^"]+)"/, html)
       fields = input <> ~s(<input type="hidden" name="_nex_page_id" value="#{page_id}">)
       assert html =~ ~s(<FoRm method="POST">#{fields}</FoRm>)
-      assert html =~ ~s(<form hx-delete="/todos">#{fields}</form>)
+      assert html =~ ~s(<form action="/search"></form>)
       assert html =~ ~s(<form method="get"></form>)
-      assert html =~ ~s(<FORM method="post" hx-post="/todos">#{fields}</FORM>)
+
+      assert html =~
+               ~s(<FORM method="post" action="/users/42/save">#{fields}<input name="name" value="Alice"></FORM>)
+
+      assert html =~ ~s(dataset.csrfToken = "#{token}")
+
+      body =
+        URI.encode_query(%{"_csrf_token" => token, "_nex_page_id" => page_id, "name" => "Alice"})
+
+      result =
+        conn(:post, "/users/42/save", body)
+        |> put_req_header("content-type", "application/x-www-form-urlencoded")
+        |> Nex.Router.call(Nex.Router.init([]))
+
+      assert result.status == 200
+
+      assert %{"query" => %{"id" => "42"}, "body" => submitted} = Jason.decode!(result.resp_body)
+      assert submitted["name"] == "Alice"
+      refute Map.has_key?(submitted, "_nex_page_id")
     end
   end
 
-  test "ordinary forms carry the same page ID as HTMX and headers take precedence" do
+  test "page ID headers take precedence over hidden form fields" do
     form = conn(:post, "/increment", %{"_nex_page_id" => "form-page"})
     assert Page.page_id_from_request(form) == "form-page"
     assert Page.page_id_from_request(put_req_header(form, "x-nex-page-id", "header")) == "header"
   end
 
   test "the internal page id is not part of the submitted business data" do
-    for htmx <- [true, false] do
-      conn = conn(:post, "/users/42/save", %{"_nex_page_id" => "page", "text" => "abc"})
-      conn = if htmx, do: put_req_header(conn, "hx-request", "true"), else: conn
-      result = conn |> put_req_header("x-csrf-token", build_csrf_token()) |> Nex.Handler.handle()
-      assert Jason.decode!(result.resp_body)["body"] == %{"text" => "abc"}
-    end
+    conn = conn(:post, "/users/42/save", %{"_nex_page_id" => "page", "text" => "abc"})
+    result = conn |> put_req_header("x-csrf-token", build_csrf_token()) |> Nex.Handler.handle()
+    assert Jason.decode!(result.resp_body)["body"] == %{"text" => "abc"}
   end
 
   test "head/1 augments existing and default documents and replaces the title" do
@@ -206,7 +207,7 @@ defmodule Nex.Handler.PageTest do
       for handle <- [&Page.handle(&1, :get, &1.path_info), &Nex.Handler.handle/1] do
         conn =
           conn(:get, "/users/42?id=query-id&tab=details")
-          |> put_req_header("hx-request", "true")
+          |> put_req_header("x-example", "true")
           |> put_req_header("cookie", "theme=dark")
 
         assert %{status: 200, resp_body: html} = handle.(conn)
@@ -215,7 +216,7 @@ defmodule Nex.Handler.PageTest do
         assert_received {:mounted_request,
                          %Nex.Req{
                            query: query,
-                           headers: %{"hx-request" => "true"},
+                           headers: %{"x-example" => "true"},
                            cookies: %{"theme" => "dark"},
                            method: "GET",
                            path: "/users/42",
@@ -277,47 +278,12 @@ defmodule Nex.Handler.PageTest do
             conn(:get, path),
             response_request(:action, kind),
             response_request(:api, kind)
-          ],
-          hx_request <- [nil, "", "false", "true"] do
-        request =
-          if hx_request, do: put_req_header(request, "hx-request", hx_request), else: request
-
+          ] do
         result = Nex.Handler.handle(request)
-
-        if hx_request == "true" do
-          assert result.status == 200
-          assert get_resp_header(result, "hx-redirect") == [location]
-          assert get_resp_header(result, "location") == []
-        else
-          assert result.status == status
-          assert get_resp_header(result, "location") == [location]
-          assert get_resp_header(result, "hx-redirect") == []
-        end
-
+        assert result.status == status
+        assert get_resp_header(result, "location") == [location]
         assert result.resp_body == ""
-        assert get_resp_header(result, "hx-trigger") == ["navigating"]
-      end
-    end
-
-    test "refreshes use HX-Refresh or redirect to the explicit or current path" do
-      for entry <- [:action, :api], kind <- ["refresh", "refresh_current"] do
-        request = response_request(entry, kind)
-        standard = Nex.Handler.handle(request)
-        htmx = request |> put_req_header("hx-request", "true") |> Nex.Handler.handle()
-        location = if kind == "refresh", do: "/after", else: request.request_path
-
-        assert %{status: 302, resp_body: ""} = standard
-        assert get_resp_header(standard, "location") == [location]
-        assert get_resp_header(standard, "hx-refresh") == []
-
-        assert %{status: 200, resp_body: ""} = htmx
-        assert get_resp_header(htmx, "hx-refresh") == ["true"]
-        assert get_resp_header(htmx, "location") == []
-
-        if kind == "refresh" do
-          assert get_resp_header(standard, "x-custom") == ["refresh"]
-          assert get_resp_header(htmx, "x-custom") == ["refresh"]
-        end
+        assert get_resp_header(result, "x-navigation") == ["navigating"]
       end
     end
 
@@ -437,32 +403,17 @@ defmodule Nex.Handler.PageTest do
       assert result.resp_body == ""
     end
 
-    test "Nex.redirect/2 sets an HX-Redirect header for HTMX" do
+    test "Nex.redirect/2 redirects a form submission" do
       token = build_csrf_token()
 
       conn =
         conn(:post, "/redirect_action", %{"_csrf_token" => token})
         |> put_req_header("referer", "/")
-        |> put_req_header("hx-request", "true")
 
       result = Page.handle(conn, :post, ["redirect_action"])
 
-      assert result.status == 200
-      assert hd(get_resp_header(result, "hx-redirect")) == "/home"
-    end
-
-    test "Nex.refresh/1 sets an HX-Refresh header for HTMX" do
-      token = build_csrf_token()
-
-      conn =
-        conn(:post, "/refresh_action", %{"_csrf_token" => token})
-        |> put_req_header("referer", "/")
-        |> put_req_header("hx-request", "true")
-
-      result = Page.handle(conn, :post, ["refresh_action"])
-
-      assert result.status == 200
-      assert hd(get_resp_header(result, "hx-refresh")) == "true"
+      assert result.status == 302
+      assert get_resp_header(result, "location") == ["/home"]
     end
 
     test "action returning Nex.json() returns JSON response" do
@@ -553,15 +504,14 @@ defmodule Nex.Handler.PageTest do
       assert %{status: 200, resp_body: ""} = Nex.Handler.handle(request)
     end
 
-    test "HTMX, standard forms, and direct handler calls all preserve the explicit path parameter" do
+    test "writes with a CSRF header, standard forms, and direct handler calls all preserve the explicit path parameter" do
       path = "/users/42/save"
       token = build_csrf_token()
       router_opts = Nex.Router.init([])
 
-      htmx =
+      with_header =
         conn(:post, path, "name=Alice")
         |> put_req_header("content-type", "application/x-www-form-urlencoded")
-        |> put_req_header("hx-request", "true")
         |> put_req_header("referer", "http://localhost:4000/users/99")
         |> put_req_header("x-csrf-token", token)
 
@@ -572,7 +522,7 @@ defmodule Nex.Handler.PageTest do
       direct = conn(:post, path, %{"_csrf_token" => token, "name" => "Alice"})
 
       for {request, handle} <- [
-            {htmx, &Nex.Router.call(&1, router_opts)},
+            {with_header, &Nex.Router.call(&1, router_opts)},
             {form, &Nex.Router.call(&1, router_opts)},
             {direct, &Nex.Handler.handle/1}
           ] do
@@ -587,12 +537,6 @@ defmodule Nex.Handler.PageTest do
       for action <- ["increment", "unknown_wp3_action_#{System.unique_integer([:positive])}"] do
         request = conn(:post, "/users/42/#{action}", %{"_csrf_token" => build_csrf_token()})
         message = "Action Not Found: #{action}"
-
-        htmx = request |> put_req_header("hx-request", "true") |> Nex.Handler.handle()
-        assert %{status: 404, resp_body: "<div" <> _} = htmx
-        assert ["text/html" <> _] = get_resp_header(htmx, "content-type")
-        assert htmx.resp_body =~ message
-        refute htmx.resp_body =~ "<!DOCTYPE"
 
         json = request |> put_req_header("accept", "application/json") |> Nex.Handler.handle()
         assert %{status: 404} = json

@@ -13,8 +13,9 @@ defmodule AuthDemo.E2ETest do
     assert_has_test_id(login_page.body, "auth-login-page")
     assert_test_id_contains(login_page.body, "auth-login-flash-error", "Please log in")
 
-    assert login_page.body =~ ~s(action="/login/authenticate")
-    assert login_page.body =~ ~s(hx-post="/login/authenticate")
+    assert login_page.body =~ ~s(action="/api/authenticate")
+    {forbidden, _} = HTTP.post(client, "/api/authenticate", form: %{}, jar: jar)
+    assert_status(forbidden, 403)
 
     csrf_token =
       first_attr(
@@ -24,7 +25,7 @@ defmodule AuthDemo.E2ETest do
       )
 
     {rejected, jar} =
-      HTTP.post(client, "/login/authenticate",
+      HTTP.post(client, "/api/authenticate",
         form: %{
           "_csrf_token" => csrf_token,
           "email" => "admin@example.com",
@@ -37,19 +38,23 @@ defmodule AuthDemo.E2ETest do
     assert_redirect(rejected, "/login")
 
     {login_page, jar} = HTTP.get(client, "/login", jar: jar)
-    assert_test_id_contains(login_page.body, "auth-login-flash-error", "Invalid email or password")
 
-    login_headers = HTTP.nex_headers(login_page.body, htmx: true)
+    assert_test_id_contains(
+      login_page.body,
+      "auth-login-flash-error",
+      "Invalid email or password"
+    )
+
+    login_headers = HTTP.nex_headers(login_page.body)
 
     {login_redirect, jar} =
-      HTTP.post(client, "/login/authenticate",
+      HTTP.post(client, "/api/authenticate",
         form: %{"email" => "admin@example.com", "password" => "password"},
         headers: login_headers,
         jar: jar
       )
 
-    assert_status(login_redirect, 200)
-    assert HTTP.header(login_redirect, "hx-redirect") == "/dashboard"
+    assert_redirect(login_redirect, "/dashboard")
 
     {dashboard, jar} = HTTP.get(client, "/dashboard", jar: jar)
     assert_has_test_id(dashboard.body, "auth-dashboard-page")
@@ -64,8 +69,8 @@ defmodule AuthDemo.E2ETest do
     assert_has_test_id(logged_in_home.body, "auth-home-page")
     assert_test_id_contains(logged_in_home.body, "auth-session-state", "Logged in as")
 
-    logout_headers = HTTP.nex_headers(logged_in_home.body, htmx: true, target: "body")
-    {logout_redirect, jar} = HTTP.post(client, "/logout", headers: logout_headers, jar: jar)
+    logout_headers = HTTP.nex_headers(logged_in_home.body)
+    {logout_redirect, jar} = HTTP.post(client, "/api/logout", headers: logout_headers, jar: jar)
     assert_redirect(logout_redirect, "/")
 
     {logged_out_home, jar} = HTTP.get(client, "/", jar: jar)

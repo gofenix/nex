@@ -17,7 +17,7 @@ defmodule Todos.Pages.About do
       </p>
 
       <p class="text-gray-600 mb-4">
-        Nex is a minimalist Elixir web framework powered by HTMX.
+        Nex is a minimalist Elixir web framework powered by Phoenix LiveView.
       </p>
 
       <a href="/" class="text-blue-500 hover:underline">← Back to Todos</a>

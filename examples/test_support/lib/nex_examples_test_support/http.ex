@@ -83,29 +83,8 @@ defmodule NexExamplesTestSupport.HTTP do
   def json_body(%{body: body}) when is_map(body), do: body
   def json_body(%{body: body}) when is_binary(body), do: Jason.decode!(body)
 
-  def nex_headers(page_html, opts \\ []) do
-    headers = [
-      {"x-nex-page-id", nex_page_id(page_html)},
-      {"x-csrf-token", csrf_token(page_html)}
-    ]
-
-    headers =
-      if Keyword.get(opts, :htmx, false) do
-        [{"hx-request", "true"} | headers]
-      else
-        headers
-      end
-
-    headers =
-      case Keyword.get(opts, :target) do
-        nil -> headers
-        target -> headers ++ [{"hx-target", target}]
-      end
-
-    case Keyword.get(opts, :referer) do
-      nil -> headers
-      referer -> headers ++ [{"referer", referer}]
-    end
+  def nex_headers(page_html) do
+    [{"x-csrf-token", csrf_token(page_html)}]
   end
 
   def file_part(name, path, content_type) do
@@ -167,12 +146,5 @@ defmodule NexExamplesTestSupport.HTTP do
 
   defp csrf_token(page_html) do
     HTML.first_attr(page_html, ~s(meta[name="csrf-token"]), "content")
-  end
-
-  defp nex_page_id(page_html) do
-    case Regex.run(~r/document\.body\.dataset\.pageId = "([^"]+)"/, page_html) do
-      [_, page_id] -> page_id
-      _ -> raise "could not find injected Nex page id in response body"
-    end
   end
 end

@@ -9,8 +9,8 @@ defmodule Nex.Handler.Page do
   alias Phoenix.LiveView.Rendered
 
   @form ~r/(<form\b[^>]*>)(.*?)(<\/form\s*>)/is
-  @write_form ~r/\s(?:method\s*=\s*["']?(?:post|put|patch|delete)(?=["'\s>])|hx-(?:post|put|patch|delete)\s*=)/i
-  @external_form ~r/\s(?:action|hx-(?:post|put|patch|delete))\s*=\s*["']?\s*(?:[a-z][a-z0-9+.-]*:|\/\/)/i
+  @write_form ~r/\s(?:method\s*=\s*["']?(?:post|put|patch|delete)(?=["'\s>]))/i
+  @external_form ~r/\saction\s*=\s*["']?\s*(?:[a-z][a-z0-9+.-]*:|\/\/)/i
   @token_field ~r/<input\b[^>]*\sname\s*=\s*["']?_csrf_token(?=["'\s>])/i
   @page_field ~r/<input\b[^>]*\sname\s*=\s*["']?_nex_page_id(?=["'\s>])/i
   @form_prefixes for f <- ["f", "F"],
@@ -131,6 +131,14 @@ defmodule Nex.Handler.Page do
   defp render_request(conn, module, path_params, page_id, csrf_token) do
     req = Nex.Req.from_plug_conn(conn, path_params)
 
+    if function_exported?(module, :__nex_events__, 0) do
+      Nex.Live.render(conn, module, req)
+    else
+      render_http(conn, module, req, page_id, csrf_token)
+    end
+  end
+
+  defp render_http(conn, module, req, page_id, csrf_token) do
     case call_mount(module, req) do
       %Response{} = response ->
         Responder.send_response(conn, response, mode: :mount)
@@ -168,6 +176,18 @@ defmodule Nex.Handler.Page do
     end
   end
 
+  @doc false
+  def live_html(module, assigns, content, scripts, live_csrf) do
+    page_id = Nex.Store.get_page_id()
+    csrf_token = Nex.CSRF.get_token()
+    assigns = Map.merge(assigns, %{_page_id: page_id, _csrf_token: csrf_token})
+
+    Layout.page(module, assigns, content, fn ->
+      [build_nex_script(page_id, csrf_token), scripts]
+    end)
+    |> inject_form_fields(csrf_token, page_id, live_csrf)
+  end
+
   defp page_html(module, assigns, page_id, csrf_token) do
     assigns = Map.merge(assigns, %{_page_id: page_id, _csrf_token: csrf_token})
     content = Phoenix.HTML.Safe.to_iodata(module.render(assigns))
@@ -202,8 +222,10 @@ defmodule Nex.Handler.Page do
     Errors.send_error_page(conn, 500, message, nil)
   end
 
-  defp inject_form_fields(html, csrf_token, page_id) do
-    meta = ~s(<meta name="csrf-token" content="#{csrf_token}" />)
+  defp inject_form_fields(html, csrf_token, page_id, live_csrf \\ nil) do
+    meta = ~s(<meta name="csrf-token" content="#{live_csrf || csrf_token}" />)
+    # A custom document can already include Nex.CSRF.meta_tag/0.
+    html = String.replace(html, ~s(<meta name="csrf-token" content="#{csrf_token}" />), "")
     html = String.replace(html, "</head>", "#{meta}\n</head>", global: false)
 
     if :binary.match(html, @form_prefixes) == :nomatch do

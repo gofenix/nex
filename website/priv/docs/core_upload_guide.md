@@ -13,7 +13,7 @@ To upload files, ensure your form has `enctype="multipart/form-data"`:
 </form>
 ```
 
-*(Note: If you use HTMX, `hx-encoding="multipart/form-data"` should be added to the form).*
+Use this form on a plain SSR page with a native HTTP handler.
 
 ## Processing the Upload
 

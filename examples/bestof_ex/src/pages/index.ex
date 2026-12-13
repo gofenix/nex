@@ -54,7 +54,7 @@ defmodule BestofEx.Pages.Index do
               </div>
 
               <!-- Period Filter -->
-              <form hx-get="/" hx-target="#hot-section" hx-select="#hot-section">
+              <form action="/" method="get">
                 <select name="period" class="select select-sm text-sm bg-white border-gray-200 rounded-lg focus:border-primary focus:ring-2 focus:ring-primary/10"
                         onchange="this.form.submit()">
                   <option value="today" selected={@period == "today"}>Today</option>
@@ -195,36 +195,41 @@ defmodule BestofEx.Pages.Index do
   defp fetch_hot_projects(period) do
     interval_sql = days_ago_sql(period)
 
-    {:ok, rows} = NexBase.sql("""
-      SELECT p.id, p.name, p.description, p.repo_url, p.homepage_url, p.stars, p.avatar_url,
-             COALESCE(p.stars - ps.stars, 0) AS star_delta
-      FROM bestofex_projects p
-      LEFT JOIN bestofex_project_stats ps
-        ON ps.project_id = p.id
-        AND ps.recorded_at = #{interval_sql}
-      ORDER BY COALESCE(p.stars - ps.stars, 0) DESC, p.stars DESC
-      LIMIT 10
-    """)
+    {:ok, rows} =
+      NexBase.sql("""
+        SELECT p.id, p.name, p.description, p.repo_url, p.homepage_url, p.stars, p.avatar_url,
+               COALESCE(p.stars - ps.stars, 0) AS star_delta
+        FROM bestofex_projects p
+        LEFT JOIN bestofex_project_stats ps
+          ON ps.project_id = p.id
+          AND ps.recorded_at = #{interval_sql}
+        ORDER BY COALESCE(p.stars - ps.stars, 0) DESC, p.stars DESC
+        LIMIT 10
+      """)
 
     attach_tags_batch(rows)
   end
 
   # Fetch random featured projects
   defp fetch_featured(count) do
-    {:ok, rows} = NexBase.sql("""
-      SELECT p.id, p.name, p.stars, p.avatar_url,
-             COALESCE(p.stars - ps.stars, 0) AS star_delta,
-             (SELECT t.name FROM bestofex_tags t
-              JOIN bestofex_project_tags pt ON pt.tag_id = t.id
-              WHERE pt.project_id = p.id
-              LIMIT 1) AS primary_tag
-      FROM bestofex_projects p
-      LEFT JOIN bestofex_project_stats ps
-        ON ps.project_id = p.id
-        AND ps.recorded_at = #{days_ago_sql("today")}
-      ORDER BY RANDOM()
-      LIMIT $1
-    """, [count])
+    {:ok, rows} =
+      NexBase.sql(
+        """
+          SELECT p.id, p.name, p.stars, p.avatar_url,
+                 COALESCE(p.stars - ps.stars, 0) AS star_delta,
+                 (SELECT t.name FROM bestofex_tags t
+                  JOIN bestofex_project_tags pt ON pt.tag_id = t.id
+                  WHERE pt.project_id = p.id
+                  LIMIT 1) AS primary_tag
+          FROM bestofex_projects p
+          LEFT JOIN bestofex_project_stats ps
+            ON ps.project_id = p.id
+            AND ps.recorded_at = #{days_ago_sql("today")}
+          ORDER BY RANDOM()
+          LIMIT $1
+        """,
+        [count]
+      )
 
     rows
   end
@@ -238,13 +243,17 @@ defmodule BestofEx.Pages.Index do
     else
       placeholders = Enum.map_join(1..length(ids), ", ", fn i -> "$#{i}" end)
 
-      {:ok, tag_rows} = NexBase.sql("""
-        SELECT pt.project_id, t.name, t.slug
-        FROM bestofex_tags t
-        JOIN bestofex_project_tags pt ON pt.tag_id = t.id
-        WHERE pt.project_id IN (#{placeholders})
-        ORDER BY t.name
-      """, ids)
+      {:ok, tag_rows} =
+        NexBase.sql(
+          """
+            SELECT pt.project_id, t.name, t.slug
+            FROM bestofex_tags t
+            JOIN bestofex_project_tags pt ON pt.tag_id = t.id
+            WHERE pt.project_id IN (#{placeholders})
+            ORDER BY t.name
+          """,
+          ids
+        )
 
       tags_by_project = Enum.group_by(tag_rows, & &1["project_id"])
 
@@ -257,49 +266,64 @@ defmodule BestofEx.Pages.Index do
 
   # Fetch recently added projects
   defp fetch_recently_added(count) do
-    {:ok, rows} = NexBase.sql("""
-      SELECT p.id, p.name, p.description, p.repo_url, p.homepage_url, p.stars, p.avatar_url, p.added_at
-      FROM bestofex_projects p
-      ORDER BY p.added_at DESC, p.id DESC
-      LIMIT $1
-    """, [count])
+    {:ok, rows} =
+      NexBase.sql(
+        """
+          SELECT p.id, p.name, p.description, p.repo_url, p.homepage_url, p.stars, p.avatar_url, p.added_at
+          FROM bestofex_projects p
+          ORDER BY p.added_at DESC, p.id DESC
+          LIMIT $1
+        """,
+        [count]
+      )
 
     attach_tags_batch(rows)
   end
 
   # Fetch popular tags with project counts
   defp fetch_popular_tags(count) do
-    {:ok, rows} = NexBase.sql("""
-      SELECT t.name, t.slug, COUNT(pt.project_id) as count
-      FROM bestofex_tags t
-      JOIN bestofex_project_tags pt ON pt.tag_id = t.id
-      GROUP BY t.id, t.name, t.slug
-      ORDER BY count DESC, t.name ASC
-      LIMIT $1
-    """, [count])
+    {:ok, rows} =
+      NexBase.sql(
+        """
+          SELECT t.name, t.slug, COUNT(pt.project_id) as count
+          FROM bestofex_tags t
+          JOIN bestofex_project_tags pt ON pt.tag_id = t.id
+          GROUP BY t.id, t.name, t.slug
+          ORDER BY count DESC, t.name ASC
+          LIMIT $1
+        """,
+        [count]
+      )
 
     rows
   end
 
   # Fetch monthly rankings by star growth
   defp fetch_monthly_rankings(count) do
-    {:ok, rows} = NexBase.sql("""
-      SELECT p.id, p.name, p.stars, p.avatar_url,
-             COALESCE(p.stars - ps.stars, 0) AS star_delta
-      FROM bestofex_projects p
-      LEFT JOIN bestofex_project_stats ps
-        ON ps.project_id = p.id
-        AND ps.recorded_at = #{month_start_sql()}
-      ORDER BY COALESCE(p.stars - ps.stars, 0) DESC, p.stars DESC
-      LIMIT $1
-    """, [count])
+    {:ok, rows} =
+      NexBase.sql(
+        """
+          SELECT p.id, p.name, p.stars, p.avatar_url,
+                 COALESCE(p.stars - ps.stars, 0) AS star_delta
+          FROM bestofex_projects p
+          LEFT JOIN bestofex_project_stats ps
+            ON ps.project_id = p.id
+            AND ps.recorded_at = #{month_start_sql()}
+          ORDER BY COALESCE(p.stars - ps.stars, 0) DESC, p.stars DESC
+          LIMIT $1
+        """,
+        [count]
+      )
 
     rows
   end
 
   defp current_month_label do
     date = Date.utc_today()
-    month_names = ~w(January February March April May June July August September October November December)
+
+    month_names =
+      ~w(January February March April May June July August September October November December)
+
     Enum.at(month_names, date.month - 1) <> " #{date.year}"
   end
 

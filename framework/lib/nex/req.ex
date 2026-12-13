@@ -77,7 +77,7 @@ defmodule Nex.Req do
   defp normalize_headers(headers),
     do: Map.new(headers, fn {name, value} -> {header_name(name), value} end)
 
-  for name <- ["cookie", "content-type", "x-csrf-token", "hx-request", "x-nex-page-id"] do
+  for name <- ["cookie", "content-type", "x-csrf-token", "x-nex-page-id"] do
     defp header_name(unquote(name)), do: unquote(name)
   end
 

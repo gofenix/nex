@@ -56,38 +56,29 @@ defmodule Nex.Test do
   end
 
   @doc "Sends a GET request."
-  def get(path, opts \\ []), do: request(:get, path, nil, opts, false)
+  def get(path, opts \\ []), do: request(:get, path, nil, opts)
 
   @doc "Sends a HEAD request."
-  def head(path, opts \\ []), do: request(:head, path, nil, opts, false)
+  def head(path, opts \\ []), do: request(:head, path, nil, opts)
 
   @doc "Sends an OPTIONS request."
-  def options(path, opts \\ []), do: request(:options, path, nil, opts, false)
-
-  @doc "Sends an HTMX GET request."
-  def hx_get(path, opts \\ []), do: request(:get, path, nil, opts, true)
+  def options(path, opts \\ []), do: request(:options, path, nil, opts)
 
   for method <- [:post, :put, :patch, :delete] do
-    hx_method = :"hx_#{method}"
     verb = method |> Atom.to_string() |> String.upcase()
 
     @doc "Sends a #{verb} request with the given body parameters."
     def unquote(method)(path, body \\ %{}, opts \\ []),
-      do: request(unquote(method), path, body, opts, false)
-
-    @doc "Sends an HTMX #{verb} request with the given body parameters."
-    def unquote(hx_method)(path, body \\ %{}, opts \\ []),
-      do: request(unquote(method), path, body, opts, true)
+      do: request(unquote(method), path, body, opts)
   end
 
-  defp request(method, path, body, opts, htmx?) do
+  defp request(method, path, body, opts) do
     ensure_runtime()
     clear_request_state()
 
     try do
       conn = Plug.Test.conn(method, path, body)
       conn = carry_forward(conn, opts[:from])
-      conn = if htmx?, do: put_req_header(conn, "hx-request", "true"), else: conn
 
       conn =
         Enum.reduce(Keyword.get(opts, :headers, []), conn, fn {name, value}, conn ->
@@ -169,18 +160,8 @@ defmodule Nex.Test do
 
   @doc "Asserts the redirect status and destination for the original request."
   def assert_redirect(conn, expected_path) do
-    if Nex.Handler.Responder.htmx_request?(conn) do
-      conn |> assert_status(200) |> assert_hx_header("hx-redirect", expected_path)
-    else
-      assert conn.status in 300..399
-      assert get_resp_header(conn, "location") == [expected_path]
-      conn
-    end
-  end
-
-  @doc "Asserts the response header value and returns the connection."
-  def assert_hx_header(conn, header_name, expected) do
-    assert get_resp_header(conn, String.downcase(header_name)) == [expected]
+    assert conn.status in 300..399
+    assert get_resp_header(conn, "location") == [expected_path]
     conn
   end
 end

@@ -1,41 +1,12 @@
 # What is Nex?
 
-Nex is an extremely minimalist Web framework based on Elixir. Its core goal is to: **Bring back the joy of "Server-Driven" Web development by eliminating the complexity of frontend engineering.**
+Nex maps Elixir files to routes. A page in `src/pages/tasks.ex` serves `/tasks`. An API in `src/api/tasks.ex` serves `/api/tasks`.
 
-## 🚀 Framework Positioning
+## Choose a page model
 
-Nex is a bet on **simplicity**. We chose **HTMX** as the default interaction layer because we believe that for most Web applications, server-side rendering combined with lightweight declarative interactions provides development efficiency far exceeding current mainstream frontend stacks.
+- For interactive controls, use [LiveView pages](/docs/core_liveview_guide). A `Nex.Page` module initializes state, renders HEEx and handles browser events.
+- For HTML on each request, use [native SSR](/docs/tutorial_01_first_page) with `use Nex`. A [native form](/docs/core_action_guide) can submit to a named HTTP handler.
+- For public pages, choose [static rendering or ISR](/docs/static_rendering) to generate HTML at build time and optionally refresh it after an interval.
+- For [JSON APIs](/docs/adv_api_guide), read URL parameters from `req.query` and submitted values from `req.body`.
 
-Nex is not a replacement for Phoenix, but a **lightweight alternative** for specific scenarios.
-
-*   **Minimalism**: No tedious configuration files, no complex JavaScript build processes (No Node.js, No Webpack/Esbuild).
-*   **Declarative Interaction**: With HTMX, achieve asynchronous interactions through simple HTML attributes without manually writing complex AJAX logic.
-*   **Vibe Coding Friendly**: Specifically optimized for AI-assisted programming, with highly localized code structures (Locality of Behavior).
-
-## ✨ Core Features
-
-### 1. Minimalist Interaction Model
-Nex simplifies asynchronous interaction into HTML attributes. We bet that HTMX can cover 90% of interaction needs without introducing heavy client-side frameworks.
-
-### 2. File System Routing
-Project structure is the router.
-*   `src/pages/index.ex` -> `/`
-*   `src/pages/users/[id].ex` -> `/users/123`
-*   `src/api/login.ex` -> `/api/login`
-
-### 3. Server-Side State Management (`Nex.Store`)
-Nex provides a page-based state storage mechanism. This is a rethinking of how "ephemeral state" is handled in Web interactions, keeping state synchronized with the user's mental model of the "page lifecycle."
-
-### 4. Database Integration (`NexBase`)
-Nex has a companion package, `NexBase`, for database access. It provides a fluent query builder and raw SQL execution for PostgreSQL and SQLite — without requiring you to define a custom `Repo` module.
-
-```elixir
-# Query builder
-NexBase.from("users") |> NexBase.eq(:active, true) |> NexBase.run()
-
-# Raw SQL (returns list of maps)
-NexBase.sql("SELECT * FROM users WHERE id = $1", [id])
-```
-
-### 5. Smart Error Handling
-Nex automatically chooses the best error display based on request intent, ensuring reasonable feedback across asynchronous fragment updates, JSON APIs, or full-page navigation.
+Try the [quick start](/docs/getting_started) or browse the [documentation index](/docs/index). Upgrading an existing app? Read the [migration notes](/docs/release_notes).

@@ -160,7 +160,7 @@ defmodule NexWebsite.Pages.Docs.Path do
         title: "Tutorials",
         items: [
           %{title: "01. First Page", slug: "tutorial_01_first_page"},
-          %{title: "02. Actions", slug: "tutorial_02_actions"},
+          %{title: "02. LiveView Events", slug: "tutorial_02_events"},
           %{title: "03. Forms", slug: "tutorial_03_forms"},
           %{title: "04. State", slug: "tutorial_04_state"},
           %{title: "05. Routing", slug: "tutorial_05_routing"},
@@ -172,11 +172,11 @@ defmodule NexWebsite.Pages.Docs.Path do
         items: [
           %{title: "Rendering Lifecycle", slug: "core_render_guide"},
           %{title: "Static Rendering", slug: "static_rendering"},
-          %{title: "Action Routing", slug: "core_action_guide"},
+          %{title: "Native SSR Forms", slug: "core_action_guide"},
           %{title: "State Management", slug: "core_state_guide"},
           %{title: "Replicated State (Unreleased)", slug: "replicated_state"},
           %{title: "Environment Config", slug: "core_env_guide"},
-          %{title: "Declarative Interaction", slug: "core_htmx_guide"},
+          %{title: "LiveView Pages", slug: "core_liveview_guide"},
           %{title: "Validation", slug: "core_validation_guide"},
           %{title: "File Uploads", slug: "core_upload_guide"}
         ]
@@ -184,7 +184,6 @@ defmodule NexWebsite.Pages.Docs.Path do
       %{
         title: "Interactivity",
         items: [
-          %{title: "Alpine.js Integration", slug: "ext_alpine_guide"},
           %{title: "SSE Real-Time Push", slug: "ext_sse_guide"},
           %{title: "WebSockets & Rate Limiting", slug: "ext_websocket_rate_limit_guide"}
         ]

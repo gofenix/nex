@@ -13,7 +13,19 @@ defmodule Nex.Supervisor do
     if Nex.Config.state_node() == :mnesia, do: Nex.ReplicatedState.validate!()
     Nex.StateTable.ensure(:nex_static_cache)
     if Nex.StateTable.local?(), do: Nex.Session.ensure_table()
-    children = [{Phoenix.PubSub, name: Nex.PubSub}, Nex.Store, Nex.SessionCleaner, Nex.Reloader]
+
+    unless Application.get_env(:nex_core, Nex.Endpoint) do
+      Application.put_env(:nex_core, Nex.Endpoint, [])
+    end
+
+    children = [
+      {Phoenix.PubSub, name: Nex.PubSub},
+      {Nex.Endpoint, Nex.Endpoint.options()},
+      Nex.Store,
+      Nex.SessionCleaner,
+      Nex.Reloader
+    ]
+
     Supervisor.init(children, strategy: :one_for_one)
   end
 end

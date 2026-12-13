@@ -11,7 +11,7 @@ defmodule <%= @module_name %>.Pages.App do
           <nav class="flex items-center gap-3 text-sm">
             <a :if={@current_user} href="/dashboard" class="btn btn-sm btn-ghost">Dashboard</a>
             <span :if={@current_user} class="hidden text-slate-500 sm:inline">Signed in as {@current_user["name"]}</span>
-            <form :if={@current_user} hx-post="/dashboard/logout" hx-target="body">
+            <form :if={@current_user} action="/api/logout" method="post">
               <button type="submit" class="btn btn-sm btn-primary">Logout</button>
             </form>
             <a :if={!@current_user} href="/login" class="btn btn-sm btn-ghost">Log in</a>

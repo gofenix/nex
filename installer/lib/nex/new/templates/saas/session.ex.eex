@@ -1,0 +1,40 @@
+defmodule <%= @module_name %>.Api.<%= if @signup?, do: "Signup", else: "Login" %> do
+  use Nex
+  alias <%= @module_name %>.Accounts
+
+  def post(req) do
+    case Nex.CSRF.validate(req) do
+      :ok -> authenticate(req)
+      _ -> Nex.status(403)
+    end
+  end
+
+<%= if @signup? do %>
+  defp authenticate(req) do
+    with {:ok, user} <- Accounts.register_user(req.body),
+         attrs = %{"name" => user["name"] <> "'s first project"},
+         {:ok, _result} <- <%= @module_name %>.Workspace.create_project(user["id"], attrs) do
+      sign_in(user, "Account created. Your workspace is ready.")
+    else
+      {:error, message} ->
+        Flash.put(:error, message)
+        Nex.redirect("/signup")
+    end
+  end
+<% else %>
+  defp authenticate(req) do
+    case Accounts.authenticate_user(req.body["email"], req.body["password"]) do
+      {:ok, user} ->
+        sign_in(user, "Welcome back, #{user["name"]}.")
+      {:error, message} ->
+        Flash.put(:error, message)
+        Nex.redirect("/login")
+    end
+  end
+<% end %>
+  defp sign_in(user, message) do
+    Session.put(:user_id, user["id"])
+    Flash.put(:success, message)
+    Nex.redirect("/dashboard")
+  end
+end

@@ -1,7 +1,7 @@
 defmodule Nex.Helpers do
   @moduledoc "Common formatting helpers automatically imported into all Nex page and component modules."
 
-  @doc "Renders a native link with optional HTMX navigation and static prefetch hints."
+  @doc "Renders a native link with optional static prefetch hints."
   defdelegate link(assigns), to: Nex.Navigation
 
   @type date_input :: Date.t() | NaiveDateTime.t() | DateTime.t() | String.t() | nil

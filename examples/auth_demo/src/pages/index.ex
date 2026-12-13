@@ -46,18 +46,18 @@ defmodule AuthDemo.Pages.Index do
           Current theme cookie:
           <code data-testid="auth-theme-value" class="bg-gray-100 px-2 py-1 rounded">{@theme}</code>
         </p>
-        <div class="flex gap-3 mt-3">
-          <button hx-post="/set_theme" hx-vals='{"theme": "light"}' hx-target="body" hx-push-url="/"
+        <form action="/api/set_theme" method="post" class="flex gap-3 mt-3">
+          <button type="submit" name="theme" value="light"
             data-testid="auth-theme-light"
             class="px-4 py-2 bg-gray-200 rounded hover:bg-gray-300 text-sm">
             Set Light Theme
           </button>
-          <button hx-post="/set_theme" hx-vals='{"theme": "dark"}' hx-target="body" hx-push-url="/"
+          <button type="submit" name="theme" value="dark"
             data-testid="auth-theme-dark"
             class="px-4 py-2 bg-gray-800 text-white rounded hover:bg-gray-700 text-sm">
             Set Dark Theme
           </button>
-        </div>
+        </form>
       </div>
 
       <div data-testid="auth-actions-panel" class="bg-white rounded-lg shadow p-6 mb-6">
@@ -67,11 +67,13 @@ defmodule AuthDemo.Pages.Index do
             <a href="/dashboard" data-testid="auth-dashboard-link" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
               Go to Dashboard (protected)
             </a>
-            <button hx-post="/logout" hx-target="body" hx-push-url="/"
-              data-testid="auth-logout-button"
-              class="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 text-sm">
-              Logout
-            </button>
+            <form action="/api/logout" method="post">
+              <button type="submit"
+                data-testid="auth-logout-button"
+                class="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 text-sm">
+                Logout
+              </button>
+            </form>
           <% else %>
             <a href="/login" data-testid="auth-login-link" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
               Login
@@ -90,19 +92,5 @@ defmodule AuthDemo.Pages.Index do
       </div>
     </div>
     """
-  end
-
-  def set_theme(req) do
-    theme = req.body["theme"]
-
-    Cookie.put(:theme, theme, max_age: 86_400 * 30, http_only: false)
-    Flash.put(:info, "Theme set to #{theme}!")
-    Nex.redirect("/")
-  end
-
-  def logout(_req) do
-    Session.clear()
-    Flash.put(:success, "Logged out successfully.")
-    Nex.redirect("/")
   end
 end

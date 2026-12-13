@@ -27,6 +27,18 @@ HOST=0.0.0.0 PORT=4000 bin/my_nex_app start
 
 These are the default listener settings. Set `HOST=127.0.0.1` to restrict access to the local machine. The generated application starts `Nex.Server` under its supervisor when the release launcher sets `RELEASE_NAME`. During local development, `mix nex.dev` and `mix nex.start` manage the listener themselves.
 
+## Run LiveView behind a reverse proxy
+
+By default, LiveView checks the browser origin against the scheme, host and port received by the Nex server. When the proxy terminates TLS or changes the host or port, set the exact public origin in the environment or `.env` on every instance.
+
+```dotenv
+NEX_LIVE_ORIGIN=https://app.example.com
+```
+
+Include a nondefault public port if needed. Omit paths, trailing slashes, credentials, wildcards, query strings and fragments. An invalid value prevents startup.
+
+Forward WebSocket upgrades for `/nex/live/websocket` using HTTP/1.1 with the `Upgrade` and `Connection` headers. Preserve the browser's `Origin`, cookies and query string. Serve `/nex/phoenix.js`, `/nex/live_view.js` and `/nex/live.js` from the same application. All instances must share a stable `SECRET_KEY_BASE` so that a connection can verify a page signed by another instance. Session storage must also be shared or use sticky routing.
+
 ## Deploy with Docker
 
 The first stage builds the release. The final stage copies only the release into an Alpine image with runtime libraries. Export `SECRET_KEY_BASE` in the calling shell before running the container.

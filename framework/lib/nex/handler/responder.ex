@@ -7,8 +7,6 @@ defmodule Nex.Handler.Responder do
   alias Nex.Response
   alias Phoenix.LiveView.Rendered
 
-  defdelegate htmx_request?(conn), to: Nex.HTMX, as: :request?
-
   def send_response(conn, result, opts \\ [])
 
   def send_response(conn, %Rendered{} = rendered, opts) do
@@ -34,11 +32,8 @@ defmodule Nex.Handler.Responder do
       String.starts_with?(content_type || "", "text/event-stream") or is_function(body, 1) ->
         Stream.handle_sse_response(conn, %{response | headers: headers})
 
-      headers["hx-refresh"] == "true" ->
-        send_refresh(conn, headers, content_type)
-
       status in [301, 302, 303, 307, 308] and Map.has_key?(headers, "location") ->
-        send_redirect(conn, status, headers, content_type)
+        send_body(conn, status, headers, content_type, "")
 
       Keyword.get(opts, :mode) == :mount and status >= 400 and body in [nil, ""] ->
         conn
@@ -63,34 +58,6 @@ defmodule Nex.Handler.Responder do
     name = String.downcase(to_string(key))
     # A canonical key takes precedence over a differently cased spelling.
     if key == name, do: Map.put(headers, name, value), else: Map.put_new(headers, name, value)
-  end
-
-  defp send_refresh(conn, headers, content_type) do
-    if htmx_request?(conn) do
-      send_body(
-        delete_resp_header(conn, "location"),
-        200,
-        Map.delete(headers, "location"),
-        content_type,
-        ""
-      )
-    else
-      conn = delete_resp_header(conn, "hx-refresh")
-      fallback_path = if conn.request_path in [nil, ""], do: "/", else: conn.request_path
-      location = headers["location"] || fallback_path
-      headers = headers |> Map.delete("hx-refresh") |> Map.put("location", location)
-      send_body(conn, 302, headers, content_type, "")
-    end
-  end
-
-  defp send_redirect(conn, status, headers, content_type) do
-    if htmx_request?(conn) do
-      conn = delete_resp_header(conn, "location")
-      {location, headers} = Map.pop!(headers, "location")
-      send_body(conn, 200, Map.put(headers, "hx-redirect", location), content_type, "")
-    else
-      send_body(conn, status, headers, content_type, "")
-    end
   end
 
   defp put_headers(conn, headers) do

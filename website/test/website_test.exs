@@ -29,4 +29,46 @@ defmodule NexWebsite.WebsiteTest do
       get(path) |> assert_status(404)
     end
   end
+
+  test "landing pages display the interactive examples" do
+    for path <- ["/", "/features", "/getting_started"] do
+      get(path) |> assert_status(200) |> assert_html("use Nex.Page") |> assert_html("phx-click")
+    end
+
+    get("/features") |> assert_html("phx-change") |> assert_html("phx-submit")
+  end
+
+  test "every guide renders and its local documentation links resolve" do
+    docs = Application.app_dir(:nex_website, "priv/docs")
+    slugs = for file <- Path.wildcard(Path.join(docs, "*.md")), do: Path.basename(file, ".md")
+
+    for slug <- slugs do
+      conn = get("/docs/#{slug}") |> assert_status(200)
+
+      for [_, linked] <- Regex.scan(~r|href="/docs/([^"#?]+)|, conn.resp_body) do
+        assert linked in slugs, "#{slug} links to missing guide #{linked}"
+      end
+    end
+  end
+
+  test "published LiveView examples compile and dispatch their template events" do
+    for file <- ["index_page.md", "hello_page.md", "live_form.md"] do
+      {source, "elixir"} = NexWebsite.CodeExamples.get(file)
+      [{page, _}] = Code.compile_string(source, file)
+      {:ok, socket} = page.mount(%{}, %{}, %Phoenix.LiveView.Socket{})
+
+      if file == "live_form.md" do
+        params = %{"title" => " Read "}
+        {:noreply, socket} = page.handle_event("preview", params, socket)
+        assert socket.assigns.draft == " Read "
+        assert socket.assigns.todos == []
+        {:noreply, socket} = page.handle_event("add_todo", params, socket)
+        assert socket.assigns.todos == ["Read"]
+        assert socket.assigns.draft == ""
+      else
+        {:noreply, socket} = page.handle_event("increment", %{}, socket)
+        assert socket.assigns.count == 1
+      end
+    end
+  end
 end

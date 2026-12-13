@@ -1,6 +1,6 @@
 # <%= @module_name %>
 
-A [Nex](https://github.com/gofenix/nex) starter with <%= if @saas?, do: "HTMX, session authentication, and a protected project dashboard. NexBase creates the SQLite schema at startup.", else: "an HTMX counter, a reusable card component, and the GET/POST `/api/hello` endpoint." %>
+A [Nex](https://github.com/gofenix/nex) starter with <%= if @saas?, do: "session authentication, and a protected project dashboard. NexBase creates the SQLite schema at startup.", else: "a LiveView counter, a reusable card component, and the GET/POST `/api/hello` endpoint." %>
 
 Run `mix deps.get` and `mix nex.dev`, then open http://localhost:4000.
 
@@ -9,7 +9,7 @@ Run `mix deps.get` and `mix nex.dev`, then open http://localhost:4000.
 - `src/application.ex` starts your application's supervised processes.
 - `src/pages/` holds file-based page routes. `_app.ex` adds app chrome and `_document.ex` supplies the HTML shell.
 - `src/api/` serves `/api/` routes, and `src/components/` holds HEEx components. Copy `.env.example` to `.env` to customize runtime settings.
-- `AGENTS.md` directs AI tools to `.agents/skills/nex-project/SKILL.md`, which explains the Nex v0.5 contract.
+- `AGENTS.md` directs AI tools to `.agents/skills/nex-project/SKILL.md`, which explains the Nex contract.
 
 <%= if @saas? do %>
 ## Accounts and projects

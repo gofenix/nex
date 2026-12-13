@@ -10,14 +10,13 @@
 
 ## 2. Interaction and Response
 
-### Q: Why is my `hx-post` button click not responding?
-**A**:
-1.  Check the browser console for CSRF validation failure (403) errors. Nex auto-injects CSRF tokens — make sure you haven't removed the `<head>` or `<body>` tags from your layout.
-2.  Ensure your layout includes the HTMX CDN script (e.g., `<script src="https://unpkg.com/htmx.org@2"></script>`).
-3.  Verify that the URL includes the page path and the Action name. On `/todos`, `hx-post="/todos/add"` corresponds to `def add(req)` or `def add(_req)` in the todos page module.
+### Why does my button do nothing?
 
-### Q: The response returned, but the page didn't update?
-**A**: Check whether `hx-target` matches an existing element. An HTMX response with `Nex.empty()` clears the target content on an inner swap, removes the element on an outer swap, and preserves it with `hx-swap="none"`.
+Check that the module uses `Nex.Page` and the browser connected to LiveView. Match the literal `phx-click` name to the handler. Add `events [:increment]` if a component in another module emits the event.
+
+### Why did my form lose its values?
+
+Initialize each field in mount. Use `phx-change` to update the draft, bind the input value to its assign, and return only changed keys. A new mount resets transient values.
 
 ## 3. State Management (Nex.Store)
 

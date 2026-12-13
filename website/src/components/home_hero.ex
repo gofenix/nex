@@ -20,7 +20,7 @@ defmodule NexWebsite.Components.HomeHero do
         </h1>
 
         <p class="text-xl md:text-2xl mb-10 max-w-2xl mx-auto leading-relaxed" style="color: #666; font-weight: 400;">
-          Write a file, get a route. Write a function, get an action.<br class="hidden md:block"/>
+          Write a file, get a route. Handle LiveView events in Elixir.<br class="hidden md:block"/>
           Ship real products in minutes, not days.
         </p>
 

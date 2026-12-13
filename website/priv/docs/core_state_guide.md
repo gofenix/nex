@@ -1,29 +1,12 @@
-# State Management Depth
+# State management
 
-Nex provides a unique state management philosophy aimed at solving the "state explosion" problem in modern Web development. It provides distinct tools for different state lifecycles: `Nex.Store`, `Nex.Session`, `Nex.Cookie`, and `Nex.Flash`.
+## 1. LiveView state
 
-## 1. Layers of State
+A `Nex.Page` owns its current assigns. Initialize a map in mount, then return changed keys from events. A new mount can reset transient state. Load durable records from a database and keep writes in authorized handlers.
 
-In a Nex application, state is typically divided into multiple layers:
+## 2. Native HTTP page state
 
-| Dimension | Client State (Alpine/JS) | Page State (`Nex.Store`) | Session State (`Nex.Session`) | Persistent State (DB) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Storage Location** | Browser Memory | Server Memory (ETS) | Server Memory (ETS) | Disk (PostgreSQL/Etc) |
-| **Lifecycle** | During page load | Within Page ID lifecycle | Cross-page (until expiration or logout) | Permanent (until deleted) |
-| **Use Case** | Menu toggles, instant previews | Shopping carts, temporary forms, search filters | User authentication (login status), preferences | User profiles, order data |
-| **Sync Overhead** | 0 (Local) | Low (AJAX) | Low (AJAX/Navigation) | High (DB IO) |
-
-*\*Note: Nex does not include client-side JS libraries by default. This layer is applicable only if you choose to include libraries like Alpine.js.*
-
-## 2. Nex.Store Design Intent: Ephemeral State
-
-`Nex.Store` is specifically designed for **Ephemeral State**.
-
-### Why Choose Ephemeral?
-In HTMX's interaction model, we often need to store data that is "longer than a request but shorter than a session." For example:
-*   Data partially filled by a user in a multi-step form.
-*   Current page sorting and filtering criteria.
-*   Sidebar collapse state.
+`Nex.Store` associates temporary values with a page ID. Nex includes the hidden `_nex_page_id` field in local SSR POST forms.
 
 A full refresh creates a new page ID. The previous ETS entry remains until expiry or explicit cleanup. Keep `Nex.Store.update/3` callbacks pure because concurrent writes can cause retries.
 
@@ -54,12 +37,12 @@ Nex.Cookie.put("theme", "dark", max_age: 86400 * 30)
 
 > **Unreleased** — The concurrent request protections described below are available in source only. Hex version 0.5.1 can lose a later message when an earlier request finishes.
 
-Flash messages survive redirects, including HTMX redirects. The first successful server-rendered HTML page GET consumes them when the response is sent, even if the page never reads them. Each dynamic GET takes a snapshot before mounting the page. Repeated reads with `Nex.Flash.get/1` and `Nex.Flash.peek_all/0` see that snapshot plus writes made by the current request. Response cleanup removes only unchanged messages from the snapshot. A later write survives even if it repeats the same key and text. API responses, static and regenerated pages, assets, HEAD requests, and errors skip automatic consumption.
+Flash messages survive redirects. The first successful server-rendered HTML page GET consumes them when the response is sent, even if the page never reads them. Each dynamic GET takes a snapshot before mounting the page. Repeated reads with `Nex.Flash.get/1` and `Nex.Flash.peek_all/0` see that snapshot plus writes made by the current request. Response cleanup removes only unchanged messages from the snapshot. A later write survives even if it repeats the same key and text. API responses, static and regenerated pages, assets, HEAD requests, and errors skip automatic consumption.
 
 Call `Nex.Flash.pop_all/0` to take and clear all live messages immediately, even those written after the snapshot, including during a redirect. Use this atomic operation when concurrent requests compete for a message. Two overlapping renders can both read a message before either response is sent.
 
 ```elixir
-# In your action
+# In a plain SSR form handler
 Nex.Flash.put(:success, "Profile updated")
 Nex.redirect("/profile")
 
@@ -99,7 +82,7 @@ The same option works with `Nex.Supervisor` if you manage the listener separatel
 ### When to Use `Nex.Store`?
 *   **Temporary Accumulation**: Like a shopping cart, where a user keeps adding items on the current page.
 *   **Interaction Feedback**: Storing intermediate results after an asynchronous operation.
-*   **Sharing Across Actions**: Passing context between different interaction functions on a single page.
+*   **Sharing Across SSR Form Handlers**: Passing context between different interaction functions on a single page.
 
 ### When to Use `Nex.Session`?
 *   **Authentication**: Tracking if a user is logged in.

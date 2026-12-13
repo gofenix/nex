@@ -7,7 +7,7 @@ defmodule Nex.Handler.Api do
   alias Nex.Response
   alias Phoenix.LiveView.Rendered
 
-  @response_hint ~s(Return %Nex.Response{} via Nex.json/2, Nex.html/2, Nex.text/2, Nex.empty/1, Nex.redirect/2, Nex.refresh/1, Nex.status/2, or Nex.stream/1, or return a ~H"..." template.)
+  @response_hint ~s(Return %Nex.Response{} via Nex.json/2, Nex.html/2, Nex.text/2, Nex.empty/1, Nex.redirect/2, Nex.status/2, or Nex.stream/1, or return a ~H"..." template.)
   def handle(conn, method, ["api" | rest]), do: route(conn, method, rest)
   def handle(conn, method, path), do: route(conn, method, path)
 

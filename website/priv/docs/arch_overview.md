@@ -4,22 +4,22 @@ Nex is dedicated to providing an extremely efficient Web architecture suitable f
 
 ## 1. Request Processing Flow
 
-Every request entering a Nex application passes through these core components:
+A native HTTP request passes through these core components:
 
 1.  **Bandit (Web Server)**: High-performance underlying Web server receives raw TCP/HTTP requests.
 2.  **Nex.Router (Plug.Router)**: Parses basic paths, distinguishing between built-in endpoints (like hot reload) and business logic.
 3.  **Nex.Handler (Core Dispatcher)**:
     *   **Context Preparation**: Prepares request state and runs middleware. Dispatch uses the rewritten method and path unless middleware halts.
-    *   **Security Validation**: Automatically performs CSRF validation (for state-changing Page Actions).
+    *   **Security Validation**: Automatically performs CSRF validation (for plain SSR form handlers).
     *   **Route Dispatch**: Dispatches to `Api` or `Pages` based on `RouteDiscovery` results.
-    *   **State Association**: Reads the page ID from the HTMX header or hidden `_nex_page_id` form field and associates it with `Nex.Store`.
+    *   **State Association**: Reads the page ID from the hidden `_nex_page_id` form field and associates it with `Nex.Store`.
     *   **Result Conversion**: An assigns map from `mount/1` enters the page rendering pipeline. `Nex.Handler.Responder` handles `Nex.Response` and rendered HEEx results from the supported entry points.
 
 ## 2. Compile-Time Magic: `use Nex`
 
 When you write `use Nex`, the framework performs the following behind the scenes:
 
-*   **Auto-Import**: Imports HEEx and helpers from `Nex.CSRF`, `Nex.Helpers`, and `Nex.HTMX`. It aliases `Nex.Cookie`, `Nex.Session`, and `Nex.Flash` in pages, components, layouts, and APIs.
+*   **Auto-Import**: Imports HEEx and helpers from `Nex.CSRF` and `Nex.Helpers`. It aliases `Nex.Cookie`, `Nex.Session`, and `Nex.Flash` in pages, components, layouts, and APIs.
 *   **Attribute Injection**: Automatically adds necessary metadata to the module to facilitate scanning by `RouteDiscovery`.
 *   **Development Assistance**: In development environments, injects metadata required for hot reloading.
 
@@ -40,8 +40,11 @@ Nex does not use traditional route table files; instead, it adopts a **dynamic s
 *   **Simplified Logic**: Developers don't need to manage session synchronization; just `get` and `put`.
 
 ### Why Share the Response Pipeline?
-*   **Consistency**: Page Actions and APIs share HTTP status, headers, redirects, and streaming behavior.
+*   **Consistency**: Plain SSR form handlers and APIs share HTTP status, headers, redirects, and streaming behavior.
 *   **DX (Developer Experience)**: Provides precise fix guidance upon errors, instead of having developers dig through source code.
 
-### Why Bet on Declarative Interaction?
-*   **Reducing Cognitive Load**: Modern Web development has become overly complex with frontend engineering and state synchronization. We bet that declarative interaction (like HTMX) can cover 90% of interaction needs, letting developers refocus on business logic rather than glue code.
+### LiveView dispatch
+
+Nex routes a `Nex.Page` file using the same filesystem conventions. The initial request renders HTML. The client connects to the framework endpoint and mounts the page again. Keep mount free of writes.
+
+Nex registers literal event names in the page template at compile time. External components require an explicit declaration such as `events [:save]`. The connected process passes state and optional parameters to the handler, merges its map patch, and sends a rendered diff to the browser.

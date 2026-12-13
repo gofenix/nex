@@ -51,12 +51,7 @@ end
 
 Nex first wraps page content in `src/pages/_app.ex` when present, then in the HTML shell from `src/pages/_document.ex`.
 
-**Important Rule**:
-The Layout template must contain `<head>` and `<body>` tags. Nex automatically injects:
-- `<meta name="csrf-token">` before `</head>` (enables CSRF protection for HTMX)
-- A JS snippet before `</body>` (configures HTMX headers and page ID tracking)
-
-You do **not** need to add these manually.
+Include `<head>` and `<body>` in the document shell. Nex supplies the client scripts for [interactive pages](/docs/tutorial_02_events).
 
 ## Exercise: Personal Card
 

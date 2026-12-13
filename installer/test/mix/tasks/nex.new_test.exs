@@ -30,7 +30,11 @@ defmodule Mix.Tasks.Nex.NewTest do
     refute File.exists?(Path.join(project_path, "src/pages/dashboard.ex"))
     refute File.exists?(Path.join(project_path, "db"))
     assert_ai_onboarding_files(project_path)
-    assert_v05_contract(project_path, ["/increment", "/reset"])
+    assert_page_contract(project_path, [])
+    page = File.read!(Path.join(project_path, "src/pages/index.ex"))
+    assert page =~ "use Nex.Page"
+    assert page =~ ~s(phx-click="increment")
+    assert page =~ ~s(phx-click="reset")
 
     mix_exs = File.read!(Path.join(project_path, "mix.exs"))
     assert mix_exs =~ ~s({:nex_core, "~> #{Mix.Project.config()[:version]}"})
@@ -38,7 +42,7 @@ defmodule Mix.Tasks.Nex.NewTest do
 
     doc = File.read!(Path.join(project_path, "src/pages/_document.ex"))
     assert doc =~ "BasicApp.Pages.Document"
-    assert doc =~ "htmx.org"
+    refute doc =~ "htmx.org"
 
     readme = File.read!(Path.join(project_path, "README.md"))
     assert readme =~ "_document.ex"
@@ -97,12 +101,12 @@ defmodule Mix.Tasks.Nex.NewTest do
     assert File.exists?(Path.join(project_path, "src/api/health.ex"))
     assert_ai_onboarding_files(project_path)
 
-    assert_v05_contract(project_path, [
-      "/dashboard/archive_project",
-      "/dashboard/create_project",
-      "/dashboard/logout",
-      "/login/authenticate",
-      "/signup/create_account"
+    assert_page_contract(project_path, [
+      "/api/archive_project",
+      "/api/create_project",
+      "/api/login",
+      "/api/logout",
+      "/api/signup"
     ])
 
     mix_exs = File.read!(Path.join(project_path, "mix.exs"))
@@ -119,15 +123,20 @@ defmodule Mix.Tasks.Nex.NewTest do
     assert application =~ "NexBase.init("
 
     dashboard = File.read!(Path.join(project_path, "src/pages/dashboard.ex"))
-    assert dashboard =~ "hx-post=\"/dashboard/create_project\""
-    assert dashboard =~ "def create_project(req) do"
-    assert dashboard =~ "def archive_project(req) do"
-    assert dashboard =~ "name=\"project_id\""
-    assert dashboard =~ "req.body[\"project_id\"]"
+    assert dashboard =~ ~s(action="/api/create_project")
+    assert dashboard =~ ~s(name="project_id")
 
-    signup = File.read!(Path.join(project_path, "src/pages/signup.ex"))
-    assert signup =~ "def create_account(req) do"
-    assert signup =~ "Accounts.register_user(req.body)"
+    assert File.read!(Path.join(project_path, "src/api/archive_project.ex")) =~
+             ~s(req.body["project_id"])
+
+    assert File.read!(Path.join(project_path, "src/api/signup.ex")) =~
+             "Accounts.register_user(req.body)"
+
+    for file <- ~w(login signup logout create_project archive_project) do
+      endpoint = File.read!(Path.join(project_path, "src/api/#{file}.ex"))
+      assert endpoint =~ "def post(req)"
+      assert endpoint =~ "Nex.CSRF.validate(req)"
+    end
 
     flash_component = File.read!(Path.join(project_path, "src/components/flash.ex"))
     assert flash_component =~ "Map.put(assigns, :flash, flash)"
@@ -147,7 +156,7 @@ defmodule Mix.Tasks.Nex.NewTest do
     refute agents =~ "single source of truth"
 
     skill = File.read!(Path.join(project_path, ".agents/skills/nex-project/SKILL.md"))
-    assert skill =~ "def save(req) do"
+    assert skill =~ "def post(req) do"
     assert skill =~ ~s'(req.body || %{})["name"]'
     assert skill =~ "layout, do: :none"
 
@@ -180,7 +189,7 @@ defmodule Mix.Tasks.Nex.NewTest do
     assert File.exists?(Path.join(project_path, ".agents/skills/nex-project/agents/openai.yaml"))
   end
 
-  defp assert_v05_contract(project_path, expected_action_paths) do
+  defp assert_page_contract(project_path, expected_action_paths) do
     sources = Path.wildcard(Path.join(project_path, "src/**/*.ex"))
     docs = ~w(README.md AGENTS.md .agents/skills/nex-project/SKILL.md)
 
@@ -195,10 +204,10 @@ defmodule Mix.Tasks.Nex.NewTest do
 
     mounts = Regex.scan(~r/def mount\(([^)]*)\)/, source, capture: :all_but_first)
     assert mounts != []
-    assert Enum.all?(mounts, fn [arg] -> arg in ["req", "_req"] end)
+    assert Enum.all?(mounts, fn [arg] -> arg in ["", "req", "_req"] end)
 
     paths =
-      ~r/hx-(?:post|put|patch|delete)="([^"]+)"/
+      ~r/action="([^"]+)"/
       |> Regex.scan(source, capture: :all_but_first)
       |> List.flatten()
       |> Enum.sort()

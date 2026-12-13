@@ -48,4 +48,4 @@ Incremental static regeneration (ISR) accepts a positive integer interval in sec
 
 Nex runs the page and layouts in a fresh process with an anonymous GET request. Only route parameters appear in `req.query`. The query string, cookies, request headers, and visitor session are unavailable. Return an assigns map from `mount/1`. Keep rendering and path enumeration free of side effects. Anything you load from a database or environment and include in the HTML becomes public.
 
-Nex inserts a new page ID and CSRF token for each response and sends `Cache-Control: private, no-store`. Use the standard form helpers and keep these values intact. Do not generate a token manually or write session, cookie, or page state during rendering. Page actions still run on the server when a visitor submits a form.
+Nex inserts a new page ID and CSRF token for each response and sends `Cache-Control: private, no-store`. Use the standard form helpers and keep these values intact. Do not generate a token manually or write session, cookie, or page state during rendering. Place HTTP form handlers on plain SSR pages. Use [LiveView](/docs/core_liveview_guide) for interactive state.

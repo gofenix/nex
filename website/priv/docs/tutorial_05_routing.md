@@ -63,6 +63,8 @@ Example: Visiting `/users/new`
 
 Dispatch uses the method and path segments returned by middleware unless it halts the request. HEAD uses GET without a response body. OPTIONS on a matched route defaults to 204 with an `Allow` header. APIs can override these defaults with `head/1` and `options/1`. Unsupported HTTP methods return 405.
 
-## 6. Page Action Paths
+## 6. Native form handlers
+
+These paths apply only to plain SSR pages. A LiveView event dispatches by name inside its connected page.
 
 Append the action name to the concrete page path. For example, `POST /users/123/save` calls `MyApp.Pages.Users.Id.save(req)` with `req.query["id"] == "123"`.

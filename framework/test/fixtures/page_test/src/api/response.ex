@@ -2,18 +2,12 @@ defmodule PageTestApp.Api.Response do
   use Nex
 
   def get(%Nex.Req{query: %{"kind" => "redirect"}}) do
-    redirect("/login", headers: %{"HX-Trigger" => "navigating"})
+    Nex.redirect("/login", headers: %{"X-Navigation" => "navigating"})
   end
 
   def get(%Nex.Req{query: %{"kind" => "permanent"}}) do
-    redirect("/moved", status: 301, headers: %{"HX-Trigger" => "navigating"})
+    Nex.redirect("/moved", status: 301, headers: %{"X-Navigation" => "navigating"})
   end
-
-  def get(%Nex.Req{query: %{"kind" => "refresh"}}) do
-    refresh(to: "/after", headers: %{"X-Custom" => "refresh"})
-  end
-
-  def get(%Nex.Req{query: %{"kind" => "refresh_current"}}), do: refresh()
 
   def get(%Nex.Req{query: %{"kind" => "stream"}}) do
     Nex.stream(fn send ->

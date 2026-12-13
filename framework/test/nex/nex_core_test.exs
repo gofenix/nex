@@ -102,15 +102,6 @@ defmodule Nex.CoreTest do
              }
   end
 
-  test "refresh/1 preserves extra headers and sets the optional fallback location" do
-    assert Nex.refresh() == Nex.empty(headers: %{"hx-refresh" => "true"})
-
-    assert Nex.refresh(to: "/other", headers: %{"x-custom" => "test", "hx-refresh" => "false"}) ==
-             Nex.empty(
-               headers: %{"hx-refresh" => "true", "location" => "/other", "x-custom" => "test"}
-             )
-  end
-
   test "header/3 lowercases keys, stringifies values, and preserves other headers" do
     response =
       Nex.text("hi", headers: %{"x-custom" => "test", "x-count" => "old"})
@@ -183,21 +174,21 @@ defmodule Nex.CoreTest do
           ~H"<p>{@name}</p>"
         end
 
-        def post(_req), do: redirect("/users")
-        def put(_req), do: refresh()
-        def patch(req), do: Nex.json(%{htmx: request?(req)})
+        def post(_req), do: Nex.redirect("/users")
+        def put(_req), do: Nex.empty()
+        def patch(req), do: Nex.json(req.body)
         def delete(_req), do: Nex.empty(status: 204)
       end
 
       api = __MODULE__.Api.Users
-      req = %Nex.Req{headers: %{"hx-request" => "true"}}
+      req = %Nex.Req{body: %{"name" => "Alice"}}
 
       assert api.get(req) |> Phoenix.HTML.Safe.to_iodata() |> IO.iodata_to_binary() ==
                "<p><b>Alice</b></p>"
 
       assert api.post(req) == Nex.redirect("/users")
-      assert api.put(req) == Nex.refresh()
-      assert api.patch(req) == Nex.json(%{htmx: true})
+      assert api.put(req) == Nex.empty()
+      assert api.patch(req) == Nex.json(%{"name" => "Alice"})
       assert api.delete(req) == Nex.empty(status: 204)
     end
 

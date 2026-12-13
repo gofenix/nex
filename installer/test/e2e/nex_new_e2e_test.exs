@@ -73,12 +73,14 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
         port = await_listener(server, "")
         assert {200, body} = http_get(port, "/")
         assert body =~ "<!DOCTYPE html>"
-        assert body =~ "htmx.org"
+        refute body =~ "htmx.org"
         assert body =~ "<main"
         assert body =~ Macro.camelize(name)
         assert {200, "release asset"} = http_get(port, "/static/probe.txt")
 
         if starter == "basic" do
+          assert body =~ "/nex/live.js"
+          assert body =~ "data-phx-session"
           assert {200, probe} = http_get(port, "/probe")
           assert probe =~ "compiled at build time"
           assert {200, %{"message" => "Hello, World!"}} = http_get(port, "/api/hello")
@@ -96,10 +98,10 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
   end
 
   # =========================================================================
-  # basic (HTMX)
+  # basic (LiveView)
   # =========================================================================
 
-  describe "basic starter (HTMX)" do
+  describe "basic starter (LiveView)" do
     setup do
       project = generate("e2e_basic")
       on_exit(fn -> cleanup(project) end)
@@ -131,7 +133,7 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
 
       doc = File.read!(Path.join(p, "src/pages/_document.ex"))
       assert doc =~ "Pages.Document"
-      assert doc =~ "htmx.org"
+      refute doc =~ "htmx.org"
     end
 
     test "compiles without errors", %{project: p} do
@@ -147,7 +149,7 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
         {status, body} = http_get(port, "/")
         assert status == 200
         assert body =~ "<!DOCTYPE html>"
-        assert body =~ "htmx.org"
+        assert body =~ "/nex/live.js"
         assert body =~ "csrf-token"
 
         {status, body} = http_get(port, "/api/hello")
@@ -210,6 +212,34 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
         {status, body} = http_get(port, "/api/health")
         assert status == 200
         assert %{"ok" => true, "service" => "e2e_saas", "database" => "ready"} = body
+
+        base = "http://127.0.0.1:#{port}"
+        credentials = %{email: "test@example.com", password: "password123"}
+        assert {200, signup} = http_get(port, "/signup")
+
+        assert %Req.Response{status: 403} =
+                 Req.post!(base <> "/api/signup", form: credentials, redirect: false)
+
+        signed_in = submit(base, signup, "signup", Map.put(credentials, :name, "Alex"), [])
+
+        cookies =
+          Req.Response.get_header(signed_in, "set-cookie")
+          |> Enum.map_join("; ", &hd(String.split(&1, ";")))
+
+        headers = [{"cookie", cookies}]
+        dashboard = Req.get!(base <> "/dashboard", headers: headers, redirect: false)
+        assert dashboard.status == 200
+        assert dashboard.body =~ "Alex"
+        [_, id] = Regex.run(~r/name="project_id" value="([0-9]+)"/, dashboard.body)
+        submit(base, dashboard.body, "archive_project", %{project_id: id}, headers)
+        assert Req.get!(base <> "/dashboard", headers: headers).body =~ "No projects yet"
+        submit(base, dashboard.body, "create_project", %{name: "Starter test"}, headers)
+        assert Req.get!(base <> "/dashboard", headers: headers).body =~ "Starter test"
+        submit(base, dashboard.body, "logout", %{}, headers)
+        assert Req.get!(base <> "/dashboard", headers: headers, redirect: false).status == 302
+        assert {200, login} = http_get(port, "/login")
+        response = submit(base, login, "login", credentials, [])
+        assert Req.Response.get_header(response, "location") == ["/dashboard"]
       end)
     end
   end
@@ -254,9 +284,9 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
       assert skill =~ "Nex.json"
       assert skill =~ "Nex.Config.configure/1"
 
-      # HTMX helpers
-      assert skill =~ "Nex.HTMX"
-      assert skill =~ "push_url"
+      # LiveView helpers
+      assert skill =~ "Nex.Page"
+      assert skill =~ "phx-click"
 
       # Convention error pages
       assert skill =~ "Error404"
@@ -388,6 +418,22 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
           end
       end
     end
+  end
+
+  defp submit(base, html, action, params, headers) do
+    path = "/api/" <> action
+    [_, form] = Regex.run(~r/<form[^>]*action="#{Regex.escape(path)}"[^>]*>(.*?)<\/form>/s, html)
+    [_, csrf] = Regex.run(~r/name="_csrf_token" value="([^"]+)"/, form)
+
+    response =
+      Req.post!(base <> path,
+        form: Map.put(params, :_csrf_token, csrf),
+        headers: headers,
+        redirect: false
+      )
+
+    assert response.status == 302
+    response
   end
 
   defp http_get(port, path) do

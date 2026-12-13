@@ -35,21 +35,6 @@ defmodule Nex.Handler.ErrorsExtraTest do
     end
   end
 
-  describe "send_error_page/4 HTMX variant" do
-    test "HX-Request returns inline HTML error" do
-      conn =
-        conn(:get, "/page")
-        |> put_req_header("hx-request", "true")
-        |> Errors.send_error_page(400, "Bad Request", nil)
-
-      assert conn.status == 400
-      assert hd(get_resp_header(conn, "content-type")) =~ "text/html"
-      assert conn.resp_body =~ "Error 400"
-      assert conn.resp_body =~ "Bad Request"
-      assert conn.resp_body =~ "bg-red-100"
-    end
-  end
-
   describe "send_error_page/4 fallback HTML variant" do
     test "plain request returns default HTML error page" do
       conn = conn(:get, "/missing") |> Errors.send_error_page(404, "Not Found", nil)

@@ -1,14 +1,14 @@
 defmodule Counter.Pages.Index do
-  use Nex
+  use Nex.Page
 
-  def mount(_req) do
+  def mount() do
     %{
       title: "Counter App",
-      count: Nex.Store.get(:count, 0)
+      count: 0
     }
   end
 
-  def render(assigns) do
+  def render() do
     ~H"""
     <div data-testid="counter-page" class="text-center py-12">
       <h1 class="text-4xl font-bold mb-4">Counter</h1>
@@ -18,25 +18,19 @@ defmodule Counter.Pages.Index do
       </div>
 
       <div class="space-x-2">
-        <button hx-post="/decrement"
-                hx-target="#counter-display"
-                hx-swap="outerHTML"
+        <button phx-click="decrement"
                 data-testid="counter-decrement"
                 class="btn">
           -
         </button>
 
-        <button hx-post="/reset"
-                hx-target="#counter-display"
-                hx-swap="outerHTML"
+        <button phx-click="reset"
                 data-testid="counter-reset"
                 class="btn">
           Reset
         </button>
 
-        <button hx-post="/increment"
-                hx-target="#counter-display"
-                hx-swap="outerHTML"
+        <button phx-click="increment"
                 data-testid="counter-increment"
                 class="btn">
           +
@@ -46,37 +40,7 @@ defmodule Counter.Pages.Index do
     """
   end
 
-  def increment(_req) do
-    count = Nex.Store.update(:count, 0, &(&1 + 1))
-    assigns = %{count: count}
-
-    ~H"""
-    <div id="counter-display" data-testid="counter-value" class="text-6xl font-bold mb-8">
-      {@count}
-    </div>
-    """
-    |> trigger("counter-updated", %{new_count: count})
-  end
-
-  def decrement(_req) do
-    count = Nex.Store.update(:count, 0, &max(&1 - 1, 0))
-    assigns = %{count: count}
-
-    ~H"""
-    <div id="counter-display" data-testid="counter-value" class="text-6xl font-bold mb-8">
-      {@count}
-    </div>
-    """
-  end
-
-  def reset(_req) do
-    Nex.Store.put(:count, 0)
-    assigns = %{count: 0}
-
-    ~H"""
-    <div id="counter-display" data-testid="counter-value" class="text-6xl font-bold mb-8">
-      {@count}
-    </div>
-    """
-  end
+  def increment(state), do: %{count: state.count + 1}
+  def decrement(state), do: %{count: max(state.count - 1, 0)}
+  def reset(_state), do: %{count: 0}
 end

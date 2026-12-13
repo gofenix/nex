@@ -7,40 +7,16 @@ defmodule Nex.Handler.ResponderTest do
   alias Nex.Handler.Responder
   alias Nex.Response
 
-  test "HTMX detection accepts any non-empty header value except false" do
-    for values <- [[], [""], ["false"], ["", "false"]] do
-      request = %{conn(:get, "/") | req_headers: Enum.map(values, &{"hx-request", &1})}
-      refute Responder.htmx_request?(request)
-    end
-
-    for values <- [["true"], ["custom"], ["false", "", "true"]] do
-      request = %{conn(:get, "/") | req_headers: Enum.map(values, &{"hx-request", &1})}
-      assert Responder.htmx_request?(request)
-    end
-  end
-
-  test "refresh falls back to the root when there is no request path" do
-    request = conn(:get, "/") |> put_resp_header("hx-refresh", "true")
-    request = %{request | request_path: ""}
-    result = Responder.send_response(request, Nex.refresh())
-
-    assert %{status: 302, resp_body: ""} = result
-    assert get_resp_header(result, "location") == ["/"]
-    assert get_resp_header(result, "hx-refresh") == []
-  end
-
-  test "redirect rewrites each supported status and removes a preexisting Location for HTMX" do
+  test "redirect preserves each supported status and replaces a preexisting Location" do
     for status <- [301, 302, 303, 307, 308] do
       request =
         conn(:get, "/")
-        |> put_req_header("hx-request", "true")
         |> put_resp_header("location", "/old")
 
       result = Responder.send_response(request, Nex.redirect("/new", status: status))
 
-      assert %{status: 200, resp_body: ""} = result
-      assert get_resp_header(result, "hx-redirect") == ["/new"]
-      assert get_resp_header(result, "location") == []
+      assert %{status: ^status, resp_body: ""} = result
+      assert get_resp_header(result, "location") == ["/new"]
     end
   end
 
@@ -149,14 +125,12 @@ defmodule Nex.Handler.ResponderTest do
       end
     end
 
-    test "mount errors preserve headers and honor an inactive HTMX request" do
-      for value <- ["false", ""] do
-        request = conn(:get, "/") |> put_req_header("hx-request", value)
-        response = Nex.status(404) |> Nex.header("x-demo", "kept")
-        result = Responder.send_response(request, response, mode: :mount)
-        assert get_resp_header(result, "x-demo") == ["kept"]
-        assert result.resp_body =~ "<html"
-      end
+    test "mount errors preserve headers" do
+      request = conn(:get, "/")
+      response = Nex.status(404) |> Nex.header("x-demo", "kept")
+      result = Responder.send_response(request, response, mode: :mount)
+      assert get_resp_header(result, "x-demo") == ["kept"]
+      assert result.resp_body =~ "<html"
     end
 
     test "HEAD on an event stream sends headers without running the producer" do
@@ -176,11 +150,11 @@ defmodule Nex.Handler.ResponderTest do
     end
 
     test "does not treat a redirect status without a Location header as a redirect" do
-      request = conn(:get, "/") |> put_req_header("hx-request", "true")
+      request = conn(:get, "/")
       result = Responder.send_response(request, Nex.text("unchanged", status: 302))
 
       assert %{status: 302, resp_body: "unchanged"} = result
-      assert get_resp_header(result, "hx-redirect") == []
+      assert get_resp_header(result, "location") == []
     end
   end
 end

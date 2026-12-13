@@ -6,8 +6,6 @@ Before diving into the new features, let’s take a step back: What exactly is N
 
 ## What is Nex?
 
-**Nex** is a minimalist Elixir web framework powered by HTMX, designed specifically for rapid prototyping, indie hackers, and the AI era. 
-
 While Phoenix is the undisputed king of enterprise Elixir applications, it brings a steep learning curve and substantial boilerplate. Nex takes a different approach, heavily inspired by modern meta-frameworks like Next.js, but built on the rock-solid foundation of the Erlang VM (BEAM).
 
 Our core philosophy is **Convention over Configuration and Zero Boilerplate**.
@@ -15,7 +13,6 @@ Our core philosophy is **Convention over Configuration and Zero Boilerplate**.
 ### Core Features of Nex
 
 *   **File-System Routing**: Your file system is your router. Drop a file in `src/pages/`, and you instantly get a route. It supports static routes (`index.ex`), dynamic segments (`[id].ex`), and catch-all paths (`[...path].ex`).
-*   **Action Routing (Zero-JS Interactivity)**: Powered by HTMX. You can write a function like `def increment(req)` in your page module, and call it directly from your HTML using `hx-post="/increment"`. No need to define separate API endpoints or write client-side JavaScript.
 *   **Native Real-Time (SSE & WebSockets)**: Native Server-Sent Events (`Nex.stream/1`) and WebSockets make it incredibly easy to build AI streaming responses or real-time chat apps with just a few lines of code.
 *   **Ephemeral State Management**: Built-in memory stores (`Nex.Store` and `Nex.Session`) backed by ETS. State is isolated by `page_id`, preventing the "dirty state" issues common in traditional session mechanics.
 *   **Built for AI (Vibe Coding)**: We designed the framework to be easily understood by LLMs. You can literally prompt an AI with "Build me a Todo app in Nex," and it will generate a fully working, single-file page module.

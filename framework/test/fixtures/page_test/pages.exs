@@ -9,7 +9,7 @@ Code.require_file("src/api/users/[id].ex", __DIR__)
 defmodule PageTestApp.Pages.RedirectTest do
   use Nex
 
-  def mount(_req), do: Nex.redirect("/login", headers: %{"HX-Trigger" => "navigating"})
+  def mount(_req), do: Nex.redirect("/login", headers: %{"X-Navigation" => "navigating"})
   def render(_assigns), do: "should not see this"
 end
 
@@ -17,7 +17,7 @@ defmodule PageTestApp.Pages.RedirectStatus do
   use Nex
 
   def mount(_req),
-    do: Nex.redirect("/moved", status: 301, headers: %{"HX-Trigger" => "navigating"})
+    do: Nex.redirect("/moved", status: 301, headers: %{"X-Navigation" => "navigating"})
 
   def render(_assigns), do: "should not see this"
 end
@@ -40,9 +40,9 @@ defmodule PageTestApp.Pages.NoMount do
      """
      <p>Hello #{assigns.name}</p>
      <FoRm method="POST"></FoRm>
-     <form hx-delete="/todos"></form>
+     <form action="/search"></form>
      <form method="get"></form>
-     <FORM method="post" hx-post="/todos"></FORM>
+     <FORM method="post" action="/users/42/save"><input name="name" value="Alice"></FORM>
      """}
   end
 end

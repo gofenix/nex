@@ -9,9 +9,9 @@ SSE is a unidirectional push protocol. Compared to WebSockets, it is more lightw
 *   **`Nex.stream/1`**: The unified interface for streaming responses.
 *   **Zero-transform Push**: You can push strings, Maps, or Lists. Nex automatically handles serialization and follows the SSE protocol format.
 
-## 2. Using SSE in Actions
+## 2. Streaming from an API
 
-Call `Nex.stream/1` within a Page Action or an API handler to start a stream.
+Call `Nex.stream/1` within an API handler to start a stream.
 
 ### Example: AI Chat Stream (Mock)
 
@@ -64,7 +64,6 @@ es.onerror = function() {
 };
 ```
 
-> **Avoid the HTMX SSE extension** (`hx-ext="sse"`). It has an auto-reconnect bug that causes infinite loops when the stream ends. Always use the native `EventSource` API instead.
 
 ## 4. Pros and Cons
 
@@ -73,6 +72,6 @@ es.onerror = function() {
     *   **AI Friendly**: Perfect for streaming outputs from APIs like OpenAI or Anthropic.
     *   **Native Browser Support**: `EventSource` is supported in all modern browsers with no extra dependencies.
 *   **Cons**:
-    *   **Unidirectional**: Server-to-client only. For bidirectional needs, combine with regular HTMX requests.
+    *   **Unidirectional**: Server-to-client only. For bidirectional needs, use LiveView or WebSockets.
     *   **Always close on `done`**: Always send a `done` event and close the `EventSource` in your client code to prevent reconnect loops.
     *   **Connection Limits**: HTTP/1.1 has concurrent connection limits. It is highly recommended to use HTTP/2 in production.

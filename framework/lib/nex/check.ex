@@ -1,17 +1,9 @@
 defmodule Nex.Check do
-  @moduledoc "Statically checks Nex routes, request handlers, and HTMX targets."
+  @moduledoc "Statically checks Nex routes, page callbacks, and request handlers."
 
   alias Nex.{Config, RouteDiscovery, Signature, Utils}
 
   @verbs RouteDiscovery.api_methods()
-  @interpolation ~r/\#(?<braces>\{(?:[^{}"']|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?&braces))*\})/s
-  @hx_attribute ~r/
-    (?<![\w:-])hx-(?<verb>get|post|put|patch|delete)\s*=\s*
-    (?<expression>\{\s*)?(?<quote>["'])
-    (?<url>(?:#{Regex.source(@interpolation)}|\\.|(?!\k<quote>|\#\{).)*?)
-    \k<quote>(?(expression)\s*\})
-  /xs
-
   @doc "Checks a source tree using the configured source path and application module by default."
   def run(opts \\ []) do
     {report, _inventory} = analyze(opts)
@@ -30,7 +22,6 @@ defmodule Nex.Check do
     app =
       opts |> Keyword.get_lazy(:app_module, &Config.app_module/0) |> Utils.normalize_module_name()
 
-    priv = opts[:priv_dir] || Config.priv_dir() || Path.join(Path.dirname(src_path), "priv")
     pages = scan(src_path, :pages)
     api = scan(src_path, :api)
     components = scan(src_path, :components)
@@ -44,13 +35,7 @@ defmodule Nex.Check do
          route_issues(api_routes, api) ++
          file_issues(pages, :pages, page_routes) ++
          file_issues(api, :api, api_routes) ++
-         file_issues(components, :components, []) ++
-         hx_issues(
-           pages |> Map.merge(components) |> Map.merge(api),
-           page_routes,
-           api_routes,
-           Path.join(priv, "static")
-         ))
+         file_issues(components, :components, []))
       |> Enum.sort_by(&{&1.file, &1.line, &1.code, &1.message})
 
     report = %{ok: Enum.all?(issues, &(&1.severity != :error)), routes: routes, issues: issues}
@@ -83,12 +68,16 @@ defmodule Nex.Check do
     for route <- RouteDiscovery.discover_routes(src_path, type) do
       file = route.file_path
       module = Enum.join([app, prefix | route.module_parts], ".")
-      groups = definitions(Map.get(files, file), module) |> Enum.group_by(& &1.name)
+      info = module_info(files[file], module)
+      groups = Enum.group_by(info.defs, & &1.name)
       segments = Enum.map_join(route.pattern, "/", &segment/1)
       base = %{file: file, module: module}
 
       entry =
         case type do
+          :pages when info.live? ->
+            Map.merge(base, %{path: "/" <> segments, actions: []})
+
           :pages ->
             Map.merge(base, %{
               path: "/" <> segments,
@@ -211,8 +200,9 @@ defmodule Nex.Check do
     conflicts ++ Enum.uniq(duplicates)
   end
 
-  defp definitions({:ok, ast}, expected), do: Signature.definitions(ast, expected)
-  defp definitions(_, _), do: []
+  defp module_info({:ok, ast}, expected), do: Signature.inspect_module(ast, expected)
+  defp module_info(_, _), do: %{defs: [], live?: false}
+
   defp expressions({:__block__, _, expressions}), do: expressions
   defp expressions(expression), do: [expression]
 
@@ -227,11 +217,12 @@ defmodule Nex.Check do
 
     Enum.flat_map(files, fn
       {file, {:ok, ast} = parsed} when type != :components ->
-        defs = definitions(parsed, modules[file])
+        %{defs: defs, live?: live?} = module_info(parsed, modules[file])
+        kind = if type == :pages and live? and modules[file] != nil, do: :live, else: type
 
-        contract_issues(type, file, defs) ++
+        contract_issues(kind, file, defs) ++
           legacy_api_issues(ast, file) ++
-          legacy_return_issues(type, file, defs)
+          legacy_return_issues(kind, file, defs)
 
       {_file, {:ok, _ast}} ->
         []
@@ -245,17 +236,21 @@ defmodule Nex.Check do
     end)
   end
 
-  defp contract_issues(:pages, file, defs) do
+  defp contract_issues(kind, file, defs) when kind in [:pages, :live] do
     if RouteDiscovery.reserved_file?(Path.basename(file)) do
       []
     else
       groups = Enum.group_by(defs, & &1.name)
       render = Map.get(groups, :render, [])
 
+      expected_render = if kind == :live, do: "render() or render(assigns)", else: "render/1"
+
       missing =
-        if Enum.any?(render, &accepts_one?(&1.args)),
+        if Enum.any?(render, &(accepts_one?(&1.args) or (kind == :live and &1.args == []))),
           do: [],
-          else: [issue(:missing_render, file, nil, "Define a public render/1 for this page.")]
+          else: [
+            issue(:missing_render, file, nil, "Define a public #{expected_render} for this page.")
+          ]
 
       missing ++
         Enum.flat_map(groups, fn
@@ -269,6 +264,11 @@ defmodule Nex.Check do
             )
 
           {:mount, clauses} ->
+            clauses =
+              if kind == :live,
+                do: Enum.reject(clauses, &(length(&1.args) in [0, 3])),
+                else: clauses
+
             invalid_clauses(
               clauses,
               ~w(GET HEAD),
@@ -276,6 +276,19 @@ defmodule Nex.Check do
               :invalid_mount_signature,
               "Accept Nex.Req for GET and HEAD in mount/1 and read request parameters from req.query."
             )
+
+          {:render_mode, clauses} when kind == :live ->
+            for %{args: [], line: line, body: mode} <- clauses, mode != :ssr do
+              issue(
+                :invalid_render_mode,
+                file,
+                line,
+                "Nex.Page requires request-time rendering. Remove render_mode/0 or return :ssr."
+              )
+            end
+
+          _ when kind == :live ->
+            []
 
           {name, clauses} ->
             if RouteDiscovery.action?(name), do: action_issues(file, name, clauses), else: []
@@ -371,7 +384,7 @@ defmodule Nex.Check do
                   :legacy_api_usage,
                   file,
                   line,
-                  "Nex.#{name} was removed. Use Nex response constructors and Nex.HTMX."
+                  "Nex.#{name} was removed. Use Nex response constructors."
                 )
 
         {node, found ++ issues}
@@ -397,15 +410,16 @@ defmodule Nex.Check do
 
   defp legacy_return_issues(type, file, defs) do
     for %{name: name, args: args, body: body, line: line} <- defs,
-        accepts_one?(args),
-        (type == :pages and (name == :mount or RouteDiscovery.action?(name))) or
+        accepts_one?(args) or (type == :live and args == []),
+        (type == :live and name == :mount) or
+          (type == :pages and (name == :mount or RouteDiscovery.action?(name))) or
           (type == :api and api_verb?(name)),
         {value, return_line} <- legacy_returns(body, line) do
       issue(
         :legacy_return_value,
         file,
         return_line,
-        "#{name}/1 returns legacy value #{value}. Return a Nex.Response instead."
+        "#{name}/#{length(args)} returns legacy value #{value}. Return a Nex.Response instead."
       )
     end
   end
@@ -440,126 +454,6 @@ defmodule Nex.Check do
   end
 
   defp legacy_branch(body, line), do: legacy_returns(body, line)
-
-  defp hx_issues(files, pages, api, static_dir) do
-    for {file, {:ok, ast}} <- files,
-        {method, url, line} <- hx_targets(ast),
-        path = target_path(url),
-        path not in ["", "__dyn__"],
-        segments = path |> String.split("/", trim: true) |> Enum.map(&URI.decode/1),
-        not target_exists?(method, segments, pages, api, static_dir) do
-      hint =
-        if method == "get",
-          do: "Use an existing page, static asset, or GET API route.",
-          else:
-            "Use an explicit page action or an API route with #{String.upcase(method)} support."
-
-      issue(
-        :broken_hx_target,
-        file,
-        line,
-        "hx-#{method} target #{inspect(url)} is unreachable. #{hint}"
-      )
-    end
-  end
-
-  defp hx_targets(ast) do
-    {_, targets} =
-      Macro.prewalk(ast, [], fn node, targets ->
-        case template(node) do
-          {text, line} ->
-            matches =
-              for [verb, {offset, _}, url] <-
-                    Regex.scan(@hx_attribute, text, capture: ["verb", 0, "url"], return: :index) do
-                # Keep the opening attribute's line, even if its value spans several lines.
-                {slice(text, verb), slice(text, url),
-                 line + length(:binary.matches(binary_part(text, 0, offset), "\n"))}
-              end
-
-            {node, matches ++ targets}
-
-          nil ->
-            {node, targets}
-        end
-      end)
-
-    targets
-  end
-
-  defp template({:__block__, meta, [text]}) when is_binary(text),
-    do: {text, template_line(meta)}
-
-  defp template({sigil, meta, [{:<<>>, _, parts}, _]})
-       when sigil in [:sigil_H, :sigil_S, :sigil_s],
-       do: template({:<<>>, meta, parts})
-
-  defp template({:<<>>, meta, parts}) when is_list(parts) do
-    if meta[:delimiter] do
-      {Enum.map_join(parts, fn
-         part when is_binary(part) ->
-           part
-
-         {:"::", _, [{{:., _, [Kernel, :to_string]}, _, [expression]}, _]} ->
-           "\#{" <> Macro.to_string(expression) <> "}"
-       end), template_line(meta)}
-    end
-  end
-
-  defp template(_), do: nil
-
-  defp template_line(meta),
-    do: meta[:line] + if(meta[:delimiter] == ~s(""") or meta[:delimiter] == "'''", do: 1, else: 0)
-
-  defp slice(text, {offset, length}), do: binary_part(text, offset, length)
-
-  defp target_path(url) do
-    url = String.trim(url)
-
-    if Regex.match?(~r{^(https?:)?//}i, url) do
-      ""
-    else
-      @interpolation
-      |> Regex.replace(url, "__dyn__")
-      |> String.split(["?", "#"], parts: 2)
-      |> hd()
-    end
-  end
-
-  defp target_exists?("get", ["static" | path], _, _, static_dir) do
-    Enum.all?(path, &(&1 not in [".", ".."] and not String.contains?(&1, ["/", "\\", <<0>>]))) and
-      (Enum.any?(path, &String.contains?(&1, "__dyn__")) or
-         File.regular?(Path.join([static_dir | path])))
-  end
-
-  defp target_exists?(method, segments, pages, api, _),
-    do: reachable?(method, segments, pages, api)
-
-  defp reachable?(method, ["api" | path], _pages, api),
-    do: String.upcase(method) in (match_entry(api, path, "Api")[:methods] || [])
-
-  defp reachable?(_, [prefix | _], _, _) when prefix in ["static", "ws"], do: false
-  defp reachable?("get", path, pages, _api), do: match_entry(pages, path, "Pages") != nil
-
-  defp reachable?(_method, [action], pages, _api) do
-    Enum.any?(pages, &(&1.module_parts == ["Index"] and action in &1.entry.actions))
-  end
-
-  defp reachable?(_method, [_ | _] = segments, pages, _api) do
-    {path, [action]} = Enum.split(segments, -1)
-    action in (match_entry(pages, path, "Pages")[:actions] || [])
-  end
-
-  defp reachable?(method, [], pages, api), do: reachable?(method, ["index"], pages, api)
-
-  defp match_entry(routes, path, prefix) do
-    with {:ok, name, _} <- RouteDiscovery.match_route(routes, path, "", prefix),
-         route when not is_nil(route) <-
-           Enum.find(routes, &(Enum.join(["", prefix | &1.module_parts], ".") == name)) do
-      route.entry
-    else
-      _ -> nil
-    end
-  end
 
   defp issue(code, file, line, message, severity \\ :error),
     do: %{severity: severity, code: code, file: file, line: line, message: message}

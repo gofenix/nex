@@ -6,7 +6,7 @@ Dispatch uses the method and path segments returned by middleware unless it halt
 
 ## Request Fields
 
-Each HTTP handler receives `Nex.Req`, the same struct used by page mounts and actions.
+Each HTTP handler receives `Nex.Req`, the same struct used by request-aware mounts and plain SSR form handlers.
 
 | Field | Contents |
 | :--- | :--- |
@@ -56,10 +56,10 @@ end
 
 ## Responses
 
-API handlers and Page Actions return `Nex.Response` or rendered HEEx. Both go through `Nex.Handler.Responder`. Use `Nex.json/2` for JSON, `Nex.text/2` for plain text, `Nex.html/2` or HEEx for HTML, and `Nex.empty(status: 204)` for a no-content API response. Use `Nex.status/2` and `Nex.header/3` to adjust the HTTP response. `Nex.redirect/2` and `Nex.refresh/1` are HTMX-aware in APIs as well as pages.
+API handlers and plain SSR form handlers return `Nex.Response` or rendered HEEx. Both go through `Nex.Handler.Responder`. Use `Nex.json/2` for JSON, `Nex.text/2` for plain text, `Nex.html/2` or HEEx for HTML, and `Nex.empty(status: 204)` for a no-content API response. Use `Nex.status/2` and `Nex.header/3` to adjust the HTTP response. Use `Nex.redirect/2` for HTTP redirects.
 
 `Nex.json("ok")` sends the JSON string `"ok"`, including the quotes. Use `Nex.raw_json/2` only for pre-encoded JSON, for example `Nex.raw_json(Jason.encode!(todo))`.
 
 Use `Nex.Test` to exercise handlers through `Nex.Router`. For example, `get("/api/todos/42") |> assert_status(200) |> assert_json()` returns the decoded body for further assertions.
 
-See the [Nex v0.5.1 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for the full response and HTMX rules.
+See the [Nex v0.5.1 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for the full response and routing rules.

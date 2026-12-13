@@ -1,0 +1,25 @@
+defmodule <%= @module_name %>.Api.<%= Macro.camelize(@operation) %> do
+  use Nex
+  alias <%= @module_name %>.{Accounts, Workspace}
+
+  def post(req) do
+    with :ok <- Nex.CSRF.validate(req),
+         %{"id" => id} <- Accounts.current_user() do
+<%= if @operation == "create_project" do %>
+      case Workspace.create_project(id, req.body) do
+        {:ok, _} -> Flash.put(:success, "Project created.")
+<% else %>
+      case Workspace.archive_project(id, req.body["project_id"]) do
+        {:ok, %{count: 0}} -> Flash.put(:error, "Project not found.")
+        {:ok, _} -> Flash.put(:info, "Project archived.")
+<% end %>
+        {:error, message} -> Flash.put(:error, message)
+      end
+
+      Nex.redirect("/dashboard")
+    else
+      nil -> Nex.redirect("/login")
+      _ -> Nex.status(403)
+    end
+  end
+end

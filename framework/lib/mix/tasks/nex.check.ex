@@ -2,7 +2,7 @@ defmodule Mix.Tasks.Nex.Check do
   @shortdoc "Checks Nex routes and request contracts"
 
   @moduledoc """
-  Checks routes, handler contracts, and static HTMX targets.
+  Checks routes, page callbacks, and handler contracts.
 
       mix nex.check [--json]
   """

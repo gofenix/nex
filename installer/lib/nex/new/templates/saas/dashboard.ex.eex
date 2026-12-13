@@ -46,7 +46,7 @@ defmodule <%= @module_name %>.Pages.Dashboard do
         <div class="rounded-[2rem] border border-black/10 bg-white/90 p-8 shadow-sm">
           <p class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Create project</p>
           <h2 class="mt-3 text-2xl font-black tracking-tight text-slate-950">Add the next thing you want to ship</h2>
-          <form hx-post="/dashboard/create_project" hx-target="body" class="mt-6 space-y-4">
+          <form action="/api/create_project" method="post" class="mt-6 space-y-4">
             <label class="form-control">
               <div class="label"><span class="label-text font-medium text-slate-700">Project name</span></div>
               <input type="text" name="name" placeholder="Weekly revenue dashboard" class="input input-bordered w-full bg-white" />
@@ -68,7 +68,7 @@ defmodule <%= @module_name %>.Pages.Dashboard do
               <p class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Live projects</p>
               <h2 class="mt-3 text-2xl font-black tracking-tight text-slate-950">Current workspace list</h2>
             </div>
-            <span class="rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600">HTMX powered</span>
+            <span class="rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600">NexBase</span>
           </div>
           <div :if={@projects == []} class="mt-6 rounded-[1.5rem] bg-stone-100 px-5 py-6 text-sm leading-7 text-stone-600">No projects yet. Create one from the form to the left and this list will become your first product workflow.</div>
           <div :if={@projects != []} class="mt-6 space-y-4">
@@ -81,7 +81,7 @@ defmodule <%= @module_name %>.Pages.Dashboard do
                   </div>
                   <p class="text-xs uppercase tracking-[0.18em] text-slate-400">Created {project["inserted_at"]}</p>
                 </div>
-                <form hx-post="/dashboard/archive_project" hx-target="body">
+                <form action="/api/archive_project" method="post">
                   <input type="hidden" name="project_id" value={project["id"]} />
                   <button type="submit" class="btn btn-sm btn-ghost text-rose-600 hover:bg-rose-50">Archive</button>
                 </form>
@@ -92,41 +92,5 @@ defmodule <%= @module_name %>.Pages.Dashboard do
       </section>
     </div>
     """
-  end
-
-  def create_project(req) do
-    with_user("Please sign in to create projects.", fn id ->
-      case Workspace.create_project(id, req.body) do
-        {:ok, _result} -> notify(:success, "Project created.", "/dashboard")
-        {:error, message} -> notify(:error, message, "/dashboard")
-      end
-    end)
-  end
-
-  def archive_project(req) do
-    with_user("Please sign in to manage projects.", fn id ->
-      case Workspace.archive_project(id, req.body["project_id"]) do
-        {:ok, %{count: 0}} -> notify(:error, "Project not found.", "/dashboard")
-        {:ok, _result} -> notify(:info, "Project archived.", "/dashboard")
-        {:error, message} -> notify(:error, message, "/dashboard")
-      end
-    end)
-  end
-
-  defp with_user(message, action) do
-    case Accounts.current_user() do
-      nil -> notify(:error, message, "/login")
-      user -> action.(user["id"])
-    end
-  end
-
-  defp notify(level, message, path) do
-    Flash.put(level, message)
-    Nex.redirect(path)
-  end
-
-  def logout(_req) do
-    Session.clear()
-    notify(:success, "You have been signed out.", "/")
   end
 end

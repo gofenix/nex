@@ -5,7 +5,8 @@ defmodule NexWebsite.Pages.Features do
   def mount(_req) do
     %{
       title: "Features - Nex Framework",
-      htmx_action_code: CodeExamples.get("htmx_action.md") |> CodeExamples.format_for_display(),
+      counter_code: CodeExamples.get("index_page.md") |> CodeExamples.format_for_display(),
+      live_form_code: CodeExamples.get("live_form.md") |> CodeExamples.format_for_display(),
       sse_stream_code: CodeExamples.get("sse_stream.md") |> CodeExamples.format_for_display(),
       routing_example: """
       <div style="background: #1C1C1E; padding: 1.25rem 1.5rem; overflow-x: auto;"><pre><code style="color: #E8E8E8; font-family: monospace; font-size: 0.8rem; line-height: 1.65;">src/pages/index.ex       GET /
@@ -22,7 +23,7 @@ defmodule NexWebsite.Pages.Features do
       <div class="max-w-3xl mx-auto">
         <p class="text-xs font-semibold uppercase tracking-widest mb-4" style="color: #9B7EBD;">Features</p>
         <h1 class="text-5xl md:text-6xl font-extrabold mb-5" style="color: #111; letter-spacing: -0.04em;">Everything you need.<br/>Nothing you don&apos;t.</h1>
-        <p class="text-xl" style="color: #666;">Server-side rendering with HTMX. Build modern web apps without JavaScript complexity.</p>
+        <p class="text-xl" style="color: #666;">Choose native rendering for content and LiveView for interactive pages.</p>
       </div>
     </div>
 
@@ -55,9 +56,9 @@ defmodule NexWebsite.Pages.Features do
             <span class="w-3 h-3 rounded-full" style="background: #FF5F57;"></span>
             <span class="w-3 h-3 rounded-full" style="background: #FEBC2E;"></span>
             <span class="w-3 h-3 rounded-full" style="background: #28C840;"></span>
-            <span class="text-xs ml-2" style="color: #666;">src/pages/tasks.ex</span>
+            <span class="text-xs ml-2" style="color: #666;">src/pages/index.ex</span>
           </div>
-          {raw(@htmx_action_code)}
+          {raw(@counter_code)}
         </div>
       </section>
 
@@ -99,12 +100,12 @@ defmodule NexWebsite.Pages.Features do
 
       <section class="grid md:grid-cols-2 gap-12 items-start">
         <div>
-          <h2 class="text-3xl font-bold mb-4" style="color: #111; letter-spacing: -0.02em;">Unified Interface</h2>
+          <h2 class="text-3xl font-bold mb-4" style="color: #111; letter-spacing: -0.02em;">LiveView Forms</h2>
           <p class="text-base leading-relaxed mb-5" style="color: #555;">
-            Every module uses the same <code class="text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded text-sm">use Nex</code> statement. Pages, APIs, and components all share the same interface.
+            Use Nex.Page to handle form changes and submissions in Elixir. Return a map of changed values to update the page.
           </p>
           <div class="rounded-2xl overflow-hidden" style="border: 1px solid #2A2A2A; box-shadow: 0 4px 16px rgba(0,0,0,0.1);">
-            {raw(@htmx_action_code)}
+            {raw(@live_form_code)}
           </div>
         </div>
         <div>
@@ -126,7 +127,7 @@ defmodule NexWebsite.Pages.Features do
             <svg class="w-5 h-5" style="color: #7B5FA8;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
           </div>
           <h3 class="font-bold mb-2" style="color: #111;">Automatic Security</h3>
-          <p class="text-sm leading-relaxed" style="color: #666;">CSRF tokens auto-injected into every form and HTMX request. Security by default, always on.</p>
+          <p class="text-sm leading-relaxed" style="color: #666;">Nex adds CSRF tokens to local POST forms on plain SSR pages.</p>
         </div>
         <div class="p-7 rounded-2xl" style="background: #FAFAF8; border: 1px solid #EBEBEB;">
           <div class="w-10 h-10 rounded-xl flex items-center justify-center mb-4" style="background: #F0EBF8;">
@@ -139,8 +140,8 @@ defmodule NexWebsite.Pages.Features do
           <div class="w-10 h-10 rounded-xl flex items-center justify-center mb-4" style="background: #F0EBF8;">
             <svg class="w-5 h-5" style="color: #7B5FA8;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/></svg>
           </div>
-          <h3 class="font-bold mb-2" style="color: #111;">CDN-First Design</h3>
-          <p class="text-sm leading-relaxed" style="color: #666;">No build step required. Use Tailwind CSS and HTMX via CDN. No Node.js, no Webpack, no npm.</p>
+          <h3 class="font-bold mb-2" style="color: #111;">Built-in LiveView Client</h3>
+          <p class="text-sm leading-relaxed" style="color: #666;">Nex sets up the LiveView endpoint and loads the client scripts automatically.</p>
         </div>
       </section>
     </div>

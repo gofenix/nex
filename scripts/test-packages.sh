@@ -95,7 +95,7 @@ from pathlib import Path
 
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
 host = "127.0.0.1"
-for app, marker in [("package_basic", "Nex + HTMX"), ("package_saas", "SaaS starter")]:
+for app, marker in [("package_basic", "Nex + LiveView"), ("package_saas", "SaaS starter")]:
     with socket.socket() as sock:
         sock.bind((host, 0))
         port = sock.getsockname()[1]
@@ -115,7 +115,7 @@ for app, marker in [("package_basic", "Nex + HTMX"), ("package_saas", "SaaS star
         else:
             sys.exit(f"{app} startup timed out")
 
-        def get(path):
+        def get(path, *, javascript=False):
             conn = http.client.HTTPConnection(host, port, timeout=10)
             try:
                 conn.request("GET", path)
@@ -123,13 +123,28 @@ for app, marker in [("package_basic", "Nex + HTMX"), ("package_saas", "SaaS star
                 body = res.read().decode()
                 if res.status != 200:
                     sys.exit(f"{app} {path}: HTTP {res.status}: {body[:300]}")
+                if javascript and res.headers.get_content_type() != "application/javascript":
+                    sys.exit(f"{app} {path}: unexpected JavaScript content type")
                 return body
             finally:
                 conn.close()
 
-        if marker not in get("/"):
+        home = get("/")
+        if marker not in home:
             sys.exit(f"{app}: incorrect home page")
         if app == "package_basic":
+            for token in ('data-phx-session=', 'phx-click="increment"', 'name="csrf-token"',
+                          'src="/nex/phoenix.js"', 'src="/nex/live_view.js"', 'src="/nex/live.js"'):
+                if token not in home:
+                    sys.exit(f"{app}: missing LiveView markup: {token}")
+            for path, dep in [("/nex/phoenix.js", "phoenix"), ("/nex/live_view.js", "phoenix_live_view")]:
+                asset, = Path(app).glob(f"lib/{dep}-*/priv/static/{dep}.min.js")
+                body = get(path, javascript=True)
+                if not body or body.encode() != asset.read_bytes():
+                    sys.exit(f"{app} {path}: response differs from {asset}")
+            bootstrap = get("/nex/live.js", javascript=True)
+            if 'new LiveView.LiveSocket("/nex/live"' not in bootstrap or "socket.connect()" not in bootstrap:
+                sys.exit(f"{app}: invalid LiveView bootstrap")
             if json.loads(get("/api/hello?name=Hex"))["message"] != "Hello, Hex!":
                 sys.exit("Incorrect greeting")
         elif json.loads(get("/api/health")) != {"ok": True, "service": app, "database": "ready"}:

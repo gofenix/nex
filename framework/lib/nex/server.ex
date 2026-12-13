@@ -27,7 +27,7 @@ defmodule Nex.Server do
     port = opts[:port] || Nex.Env.get_integer(:PORT, 4000)
 
     [
-      plug: Nex.Router,
+      plug: Nex.Endpoint,
       ip: parse_host(host),
       port: port,
       thousand_island_options: [read_timeout: 300_000]

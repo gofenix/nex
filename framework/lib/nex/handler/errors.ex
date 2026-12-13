@@ -1,5 +1,5 @@
 defmodule Nex.Handler.Errors do
-  @moduledoc "Renders error responses for HTML, HTMX, and API requests."
+  @moduledoc "Renders error responses for HTML and API requests."
 
   import Plug.Conn
   alias Nex.Handler.Layout
@@ -40,19 +40,9 @@ defmodule Nex.Handler.Errors do
          Enum.any?(get_req_header(conn, "accept"), &String.contains?(&1, "application/json")) do
       send_json_error(conn, status, message)
     else
-      html =
-        if not Nex.HTMX.request?(conn),
-          do: build_error_page(conn, status, message, error),
-          else: htmx_error(status, message)
+      html = build_error_page(conn, status, message, error)
       conn |> put_resp_content_type("text/html") |> send_resp(status, html)
     end
-  end
-  defp htmx_error(status, message) do
-    """
-    <div class="p-4 bg-red-100 border border-red-400 text-red-700 rounded">
-      <strong>Error #{status}:</strong> #{html_escape(message)}
-    </div>
-    """
   end
   defp build_error_page(conn, status, message, error) do
     name = "#{Nex.Config.app_module()}.Pages.Error#{status}"

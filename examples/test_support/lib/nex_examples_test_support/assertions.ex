@@ -8,14 +8,8 @@ defmodule NexExamplesTestSupport.Assertions do
   end
 
   def assert_redirect(response, expected_location) do
-    case HTTP.header(response, "hx-redirect") do
-      nil ->
-        assert response.status in [301, 302, 303, 307, 308]
-        assert HTTP.header(response, "location") == expected_location
-
-      location ->
-        assert location == expected_location
-    end
+    assert response.status in [301, 302, 303, 307, 308]
+    assert HTTP.header(response, "location") == expected_location
   end
 
   def assert_has_test_id(html, test_id) do

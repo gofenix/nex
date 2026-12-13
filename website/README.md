@@ -11,7 +11,7 @@ The official website for the Nex framework, built with Nex itself.
 ## Pages
 
 - `/` - Landing page with hero section and core features
-- `/features` - Detailed feature explanations (routing, HTMX, SSE, state management, security)
+- `/features` - Detailed feature explanations (routing, LiveView, SSE, state management, security)
 - `/getting_started` - Quick start guide for new users
 
 ## Development
@@ -23,7 +23,8 @@ cd website
 # Install dependencies
 mix deps.get
 
-# Check routes, handler signatures, and HTMX targets
+# Check routes and handler signatures
+mix test
 mix nex.check
 
 # Start the development server

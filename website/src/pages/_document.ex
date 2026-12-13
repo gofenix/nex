@@ -11,21 +11,21 @@ defmodule NexWebsite.Pages.Document do
         <title>{@title || "Nex - The Minimalist Elixir Web Framework"}</title>
 
         <!-- SEO Meta Tags -->
-        <meta name="description" content="Nex is a minimalist Elixir web framework powered by HTMX. Perfect for rapid prototyping, indie hackers, and learning server-side rendering. Zero config, Docker-ready.">
-        <meta name="keywords" content="Elixir, HTMX, web framework, minimalist, server-side rendering, rapid prototyping, indie hacker">
+        <meta name="description" content="Nex is a minimalist Elixir web framework powered by LiveView. Perfect for rapid prototyping, indie hackers, and learning server-side rendering. Zero config, Docker-ready.">
+        <meta name="keywords" content="Elixir, LiveView, web framework, minimalist, server-side rendering, rapid prototyping, indie hacker">
         <meta name="author" content="Nex Framework">
 
         <!-- Open Graph / Facebook -->
         <meta property="og:type" content="website">
         <meta property="og:url" content="https://nex-framework.dev/">
         <meta property="og:title" content="Nex - The Minimalist Elixir Web Framework">
-        <meta property="og:description" content="The simplest way to build HTMX apps in Elixir. Perfect for rapid prototyping, indie hackers, and learning server-side rendering.">
+        <meta property="og:description" content="The simplest way to build LiveView apps in Elixir. Perfect for rapid prototyping, indie hackers, and learning server-side rendering.">
 
         <!-- Twitter -->
         <meta property="twitter:card" content="summary_large_image">
         <meta property="twitter:url" content="https://nex-framework.dev/">
         <meta property="twitter:title" content="Nex - The Minimalist Elixir Web Framework">
-        <meta property="twitter:description" content="The simplest way to build HTMX apps in Elixir. Perfect for rapid prototyping, indie hackers, and learning server-side rendering.">
+        <meta property="twitter:description" content="The simplest way to build LiveView apps in Elixir. Perfect for rapid prototyping, indie hackers, and learning server-side rendering.">
 
         <script src="https://cdn.tailwindcss.com?plugins=typography,forms,aspect-ratio"></script>
         <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.23/dist/full.min.css" rel="stylesheet" type="text/css" />
@@ -35,7 +35,6 @@ defmodule NexWebsite.Pages.Document do
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
         <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/elixir.min.js"></script>
-        <script src="https://unpkg.com/htmx.org@2.0.4"></script>
         <style>
           :root {
             /* Claude's actual color palette */
@@ -387,28 +386,14 @@ defmodule NexWebsite.Pages.Document do
           body:has(.docs-layout) > main { padding: 0; margin: 0; }
         </style>
       </head>
-      <body hx-boost="true">
+      <body>
         <div id="global-nav" class="docs-hide-on-docs">{NexWebsite.Components.Nav.render(assigns)}</div>
         <main>
           {raw(@inner_content)}
         </main>
         <div id="global-footer" class="docs-hide-on-docs">{NexWebsite.Components.Footer.render(assigns)}</div>
         <script>
-          // Function to highlight all code blocks
-          function highlightCode() {
-            document.querySelectorAll('pre code').forEach((block) => {
-              // Remove existing highlighting classes
-              block.className = block.className.replace(/hljs-[^\s]*/g, '').trim();
-              // Re-highlight
-              hljs.highlightElement(block);
-            });
-          }
-
-          // Initial highlight on page load
-          document.addEventListener('DOMContentLoaded', highlightCode);
-
-          // Re-highlight after HTMX swaps content (for language switching)
-          document.body.addEventListener('htmx:afterSwap', highlightCode);
+          document.addEventListener('DOMContentLoaded', () => hljs.highlightAll());
         </script>
       </body>
     </html>

@@ -50,17 +50,6 @@ defmodule Nex.CSRFTest do
     end
   end
 
-  describe "hx_headers/0" do
-    test "returns JSON with CSRF header" do
-      CSRF.generate_token()
-      token = Process.get(:csrf_token)
-
-      headers = CSRF.hx_headers()
-
-      assert headers == ~s({"x-csrf-token": "#{token}"})
-    end
-  end
-
   describe "meta_tag/0" do
     test "returns meta tag" do
       CSRF.generate_token()
@@ -73,6 +62,17 @@ defmodule Nex.CSRFTest do
   end
 
   describe "validate/1" do
+    test "API tokens are accepted only from a binary header or body field" do
+      token = CSRF.generate_token()
+      req = %Nex.Req{query: %{"_csrf_token" => token}, headers: %{}}
+      assert CSRF.validate(req) == {:error, :missing_token}
+      assert CSRF.validate(%{req | body: %{"_csrf_token" => token}}) == :ok
+      assert CSRF.validate(%{req | headers: %{"x-csrf-token" => token}}) == :ok
+      assert CSRF.validate(%{req | body: %{"_csrf_token" => [token]}}) == {:error, :invalid_token}
+      assert CSRF.validate(%{req | headers: %{"x-csrf-token" => [token]}}) == {:error, :invalid_token}
+      assert CSRF.validate(%{req | headers: %{"x-csrf-token" => "bad"}, body: %{"_csrf_token" => token}}) == {:error, :invalid_token}
+    end
+
     test "returns :ok for valid token" do
       token = CSRF.generate_token()
 

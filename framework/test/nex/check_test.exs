@@ -9,26 +9,13 @@ defmodule Nex.CheckTest do
     %{src: src}
   end
 
-  test "reports routes and checks static and interpolated HTMX targets", %{src: src} do
-    write(src, "priv/static/demo.css", "body {}")
-
+  test "reports native form actions and API routes", %{src: src} do
     index =
       write(src, "pages/index.ex", ~S'''
       defmodule Demo.Pages.Index do
+        use Nex
         def mount(%Nex.Req{} = _req), do: %{status: :empty}
-        def render(assigns) do
-          ~H"""
-          <a hx-get="/users/42?view=card#top">Page</a>
-          <a hx-get={"/api/users/42"}>API</a>
-          <a hx-get="/static/demo.css">Asset</a>
-          <a hx-get="https://example.test">External</a>
-          <a hx-get="">Empty</a>
-          <a hx-get="#top">Anchor</a>
-          <button hx-post="/save">Save</button>
-          <button hx-post={@url}>Dynamic</button>
-          <button hx-post={"/absent" <> @url}>Expression</button>
-          """
-        end
+        def render(_assigns), do: ~S(<form method="post" action="/save"></form>)
         def save(_req), do: Nex.empty()
         defp private(_req), do: Nex.empty()
       end
@@ -53,18 +40,6 @@ defmodule Nex.CheckTest do
       write(src, "pages/#{file}.ex", "# Reserved page")
     end
 
-    write(src, "components/valid.ex", ~S'''
-    defmodule Demo.Components.Valid do
-      def card(assigns) do
-        ~H"""
-        <button hx-post="/users/#{@id}/save?q=1#top">Save</button>
-        <button hx-post={"/users/#{Map.get(@user, "id")}/save"}>Save</button>
-        <button hx-patch="/api/users/42">Patch</button>
-        """
-      end
-    end
-    ''')
-
     assert %{ok: true, issues: [], routes: routes} = check(src)
 
     assert %{path: "/", file: index, module: "Demo.Pages.Index", actions: ["save"]} in routes.pages
@@ -77,48 +52,81 @@ defmodule Nex.CheckTest do
                methods: ["GET", "PATCH"]
              }
            ]
-
-    file =
-      write(src, "components/broken.ex", ~S'''
-      defmodule Demo.Components.Broken do
-        def card(assigns) do
-          ~H"""
-          <button hx-post="/users/42/missing?view=card">Broken action</button>
-          <button hx-delete={"/api/users/42"}>Broken method</button>
-          <button hx-put="/api/absent">Broken route</button>
-          <a hx-get="/absent">Broken page</a>
-          <button hx-post={"/users/#{Map.get(@user, "id")}/absent#top"}>Broken interpolation</button>
-          """
-        end
-      end
-      ''')
-
-    assert %{ok: false, issues: issues} = check(src)
-
-    assert Enum.map(issues, &{&1.code, &1.file, &1.line}) ==
-             for(line <- 4..8, do: {:broken_hx_target, file, line})
-
-    assert Enum.at(issues, 0).message =~ "/users/42/missing?view=card"
-    assert Enum.at(issues, 1).message =~ "DELETE support"
   end
 
-  test "uses route precedence when checking the target HTTP method", %{src: src} do
-    write(src, "api/[id].ex", "defmodule Demo.Api.Id do\n  def get(_req), do: Nex.empty()\nend")
+  test "live events never become HTTP actions in source or build inventories", %{src: src} do
+    write(src, "pages/index.ex", """
+    defmodule Demo.Pages.Index do
+      use Nex.Page
+      def mount(), do: %{count: 0}
+      def render(), do: "Counter"
+      def increment(state), do: %{count: state.count + 1}
+      def save(params, state), do: Map.merge(state, params)
+      def reset(req), do: req
+    end
+    """)
 
-    write(
-      src,
-      "api/fixed.ex",
-      "defmodule Demo.Api.Fixed do\n  def post(_req), do: Nex.empty()\nend"
-    )
+    write(src, "pages/other.ex", """
+    defmodule Demo.Pages.Other do
+      alias Nex.Page, as: Interactive
+      use Interactive
+      def mount(%Nex.Req{} = req), do: req.query
+      def render(assigns), do: assigns
+      def save(%{"value" => value}), do: %{value: value}
+    end
+    """)
 
-    file =
-      write(src, "pages/index.ex", ~S'''
-      defmodule Demo.Pages.Index do
-        def render(_assigns), do: ~S(<a hx-get="/api/fixed">Wrong method</a><a hx-get="/api/42">OK</a>)
+    assert {%{ok: true, issues: [], routes: routes}, inventory} =
+             Nex.Check.analyze(src_path: src, app_module: Demo)
+
+    assert [%{actions: []}, %{actions: []}] = routes.pages
+    assert inventory.pages == Nex.Check.inventory(src, "Demo", :pages)
+    assert Enum.map(inventory.pages, & &1.entry) == routes.pages
+  end
+
+  test "only ordinary pages support static generation and revalidation", %{src: src} do
+    for mode <- [":static", "{:revalidate, 60}"] do
+      for {name, base} <- [{"Live", "Nex.Page"}, {"Plain", "Nex"}] do
+        write(src, "pages/#{String.downcase(name)}.ex", """
+        defmodule Demo.Pages.#{name} do
+          use #{base}
+          def render_mode(), do: #{mode}
+          def render(_assigns), do: "Page"
+        end
+        """)
       end
-      ''')
 
-    assert [%{file: ^file, line: 2, code: :broken_hx_target}] = check(src).issues
+      assert %{ok: false, issues: [%{code: :invalid_render_mode, file: file}]} = check(src)
+      assert Path.basename(file) == "live.ex"
+    end
+  end
+
+  test "native LiveView callbacks stay out of the HTTP action list", %{src: src} do
+    write(src, "pages/index.ex", """
+    defmodule Demo.Pages.Index do
+      use Nex.Page
+      def mount(_params, _session, socket), do: {:ok, socket}
+      def render(_assigns), do: ""
+      def handle_event(_event, _params, socket), do: {:noreply, socket}
+    end
+    """)
+
+    assert %{ok: true, issues: [], routes: %{pages: [%{actions: []}]}} = check(src)
+  end
+
+  test "live pages still validate callback arguments", %{src: src} do
+    write(src, "pages/index.ex", """
+    defmodule Demo.Pages.Index do
+      use Nex.Page
+      def mount(:bad), do: %{}
+      def render(:bad), do: ""
+    end
+    """)
+
+    assert Enum.map(check(src).issues, & &1.code) == [
+             :invalid_mount_signature,
+             :invalid_render_signature
+           ]
   end
 
   test "rejects duplicate routes, missing render, old mount patterns, and API arity", %{src: src} do
@@ -274,7 +282,7 @@ defmodule Nex.CheckTest do
     assert Enum.count(issues, &(&1.code == :invalid_route)) == 2
   end
 
-  test "shares action and method eligibility with the runtime and checks API templates", %{
+  test "shares action and method eligibility with the runtime", %{
     src: src
   } do
     write(src, "pages/index.ex", """
@@ -296,11 +304,11 @@ defmodule Nex.CheckTest do
     defmodule Demo.Api.Items do
       def head(_), do: Nex.empty()
       def options(_), do: Nex.empty()
-      def get(_), do: ~S(<button hx-post="/mount"></button>)
+      def get(_), do: Nex.empty()
     end
     ''')
 
-    assert %{routes: routes, issues: [%{code: :broken_hx_target}]} = check(src)
+    assert %{routes: routes, issues: []} = check(src)
     assert [%{actions: ["create"]}] = routes.pages
     assert [%{methods: ["GET", "HEAD", "OPTIONS"]}] = routes.api
   end
@@ -324,7 +332,7 @@ defmodule Nex.CheckTest do
     defmodule Demo.Pages.Index do
       def mount(:bad), do: %{}
       def mount("bad"), do: %{}
-      def render(_), do: ~S(<a hx-get="/static/absent.zzz">Absent</a>)
+      def render(_), do: "Page"
       def create(req), do: Nex.json(req.body)
       def typed(%Nex.Req{}), do: Nex.empty()
       def helper(value), do: value
@@ -352,8 +360,7 @@ defmodule Nex.CheckTest do
     assert Enum.frequencies_by(issues, & &1.code) == %{
              invalid_api_arity: 4,
              invalid_mount_signature: 2,
-             invalid_action_signature: 1,
-             broken_hx_target: 1
+             invalid_action_signature: 1
            }
   end
 
@@ -542,7 +549,7 @@ defmodule Nex.CheckTest do
   end
 
   defp check(src),
-    do: Nex.Check.run(src_path: src, app_module: Demo, priv_dir: Path.join(src, "priv"))
+    do: Nex.Check.run(src_path: src, app_module: Demo)
 
   defp write(src, relative, code) do
     path = Path.join(src, relative)

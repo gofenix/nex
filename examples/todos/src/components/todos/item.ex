@@ -22,20 +22,16 @@ defmodule Todos.Components.Todos.Item do
         class={"flex items-center gap-3 p-3 bg-white rounded-lg shadow #{if @todo.completed, do: "opacity-60"}"}>
       <input type="checkbox"
              checked={@todo.completed}
-             hx-post="/toggle_todo"
-             hx-vals={Jason.encode!(%{id: @todo.id})}
-             hx-target={"#todo-#{@todo.id}"}
-             hx-swap="outerHTML"
+             phx-click="toggle_todo"
+             phx-value-id={@todo.id}
              data-testid={"todo-toggle-#{@todo.id}"}
              class="w-5 h-5 text-blue-500" />
       <span data-testid={"todo-text-#{@todo.id}"}
             class={"flex-1 #{if @todo.completed, do: "line-through text-gray-400", else: "text-gray-700"}"}>
         {@todo.text}
       </span>
-      <button hx-post="/delete_todo"
-              hx-vals={Jason.encode!(%{id: @todo.id})}
-              hx-target={"#todo-#{@todo.id}"}
-              hx-swap="outerHTML"
+      <button phx-click="delete_todo"
+              phx-value-id={@todo.id}
               data-testid={"todo-delete-#{@todo.id}"}
               class="text-red-500 hover:text-red-700">
         Delete

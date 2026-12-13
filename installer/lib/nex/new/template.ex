@@ -4,33 +4,52 @@ defmodule Nex.New.Template do
   require EEx
 
   @common [
-    {"mix.exs", "mix.exs"}, {"src/application.ex", "application.ex"},
-    {"src/pages/_app.ex", "_app.ex"}, {"src/pages/_document.ex", "_document.ex"}
+    {"mix.exs", "mix.exs"},
+    {"src/application.ex", "application.ex"},
+    {"src/pages/_app.ex", "_app.ex"},
+    {"src/pages/_document.ex", "_document.ex"}
   ]
   @basic [
-    {"src/pages/index.ex", "basic/index.ex"}, {"src/api/hello.ex", "basic/hello.ex"},
+    {"src/pages/index.ex", "basic/index.ex"},
+    {"src/api/hello.ex", "basic/hello.ex"},
     {"src/components/card.ex", "basic/card.ex"}
   ]
   @saas [
-    {"src/data.ex", "saas/data.ex"}, {"src/accounts.ex", "saas/accounts.ex"},
-    {"src/workspace.ex", "saas/workspace.ex"}, {"src/plugs/require_auth.ex", "saas/require_auth.ex"},
-    {"src/components/flash.ex", "saas/flash.ex"}, {"src/pages/index.ex", "saas/index.ex"},
+    {"src/data.ex", "saas/data.ex"},
+    {"src/accounts.ex", "saas/accounts.ex"},
+    {"src/workspace.ex", "saas/workspace.ex"},
+    {"src/plugs/require_auth.ex", "saas/require_auth.ex"},
+    {"src/components/flash.ex", "saas/flash.ex"},
+    {"src/pages/index.ex", "saas/index.ex"},
     {"src/pages/login.ex", "saas/auth.ex", %{signup?: false}},
     {"src/pages/signup.ex", "saas/auth.ex", %{signup?: true}},
-    {"src/pages/dashboard.ex", "saas/dashboard.ex"}, {"src/api/health.ex", "saas/health.ex"},
+    {"src/pages/dashboard.ex", "saas/dashboard.ex"},
+    {"src/api/health.ex", "saas/health.ex"},
+    {"src/api/login.ex", "saas/session.ex", %{signup?: false}},
+    {"src/api/signup.ex", "saas/session.ex", %{signup?: true}},
+    {"src/api/logout.ex", "saas/logout.ex"},
+    {"src/api/create_project.ex", "saas/project.ex", %{operation: "create_project"}},
+    {"src/api/archive_project.ex", "saas/project.ex", %{operation: "archive_project"}},
     {"db/.gitkeep", nil}
   ]
   @skill_dir Path.dirname(Legacy.project_skill_path())
   @support [
-    {".gitignore", ".gitignore"}, {".dockerignore", ".dockerignore"},
-    {"Dockerfile", "Dockerfile"}, {".env.example", "env.example"},
-    {".formatter.exs", ".formatter.exs"}, {"README.md", "README.md"}, {"AGENTS.md", "AGENTS.md"},
-    {Legacy.project_skill_path(), "SKILL.md"}, {"#{@skill_dir}/agents/openai.yaml", "openai.yaml"}
+    {".gitignore", ".gitignore"},
+    {".dockerignore", ".dockerignore"},
+    {"Dockerfile", "Dockerfile"},
+    {".env.example", "env.example"},
+    {".formatter.exs", ".formatter.exs"},
+    {"README.md", "README.md"},
+    {"AGENTS.md", "AGENTS.md"},
+    {Legacy.project_skill_path(), "SKILL.md"},
+    {"#{@skill_dir}/agents/openai.yaml", "openai.yaml"}
   ]
 
   # Embed the templates so the archive can generate projects from any directory.
-  for file <- Enum.uniq(for entry <- @common ++ @basic ++ @saas ++ @support,
-                        file = elem(entry, 1), do: file) do
+  for file <-
+        Enum.uniq(
+          for entry <- @common ++ @basic ++ @saas ++ @support, file = elem(entry, 1), do: file
+        ) do
     if file do
       template = Path.join([__DIR__, "templates", file <> ".eex"])
       @external_resource template
@@ -45,20 +64,31 @@ defmodule Nex.New.Template do
   end
 
   def project_dirs(path, starter) do
-    dirs = case starter do
-      :basic -> ~w(src src/pages src/api src/components)
-      :saas -> ~w(db src src/api src/components src/pages src/plugs)
-    end
-    [path | Enum.map(dirs ++ [".agents", ".agents/skills", @skill_dir, "#{@skill_dir}/agents"],
-                     &Path.join(path, &1))]
+    dirs =
+      case starter do
+        :basic -> ~w(src src/pages src/api src/components)
+        :saas -> ~w(db src src/api src/components src/pages src/plugs)
+      end
+
+    [
+      path
+      | Enum.map(
+          dirs ++ [".agents", ".agents/skills", @skill_dir, "#{@skill_dir}/agents"],
+          &Path.join(path, &1)
+        )
+    ]
   end
 
   def project_files(assigns, starter) when starter in [:basic, :saas] do
-    assigns = Map.merge(assigns, %{
-      saas?: starter == :saas, version: Legacy.nex_core_version(),
-      database_url: "sqlite://db/#{assigns.app_name}_dev.db"
-    })
+    assigns =
+      Map.merge(assigns, %{
+        saas?: starter == :saas,
+        version: Legacy.nex_core_version(),
+        database_url: "sqlite://db/#{assigns.app_name}_dev.db"
+      })
+
     entries = @common ++ if(starter == :saas, do: @saas, else: @basic) ++ @support
+
     Enum.map(entries, fn
       {path, nil} -> {path, ""}
       {path, file} -> {path, render(file, assigns)}

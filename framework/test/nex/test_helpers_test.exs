@@ -19,7 +19,7 @@ defmodule Nex.TestHelpers.Pages.Index do
     })
   end
 
-  def remove(_req), do: Nex.empty() |> Nex.HTMX.retarget("#items")
+  def remove(_req), do: Nex.empty(status: 204)
   def go(_req), do: Nex.redirect("/next")
 end
 
@@ -64,7 +64,7 @@ defmodule Nex.TestHelpersTest do
     assert Map.has_key?(initial.resp_cookies, "_nex_session")
 
     saved =
-      hx_post("/save?name=query", %{name: "body"}, from: initial, headers: [{"X-Example", "yes"}])
+      post("/save?name=query", %{name: "body"}, from: initial, headers: [{"X-Example", "yes"}])
       |> assert_status(200)
 
     assert assert_json(saved) == %{
@@ -76,26 +76,24 @@ defmodule Nex.TestHelpersTest do
              "page" => "page state"
            }
 
-    next = hx_post("/save", %{}, from: saved, cookies: %{"theme" => "light"})
+    next = post("/save", %{}, from: saved, cookies: %{"theme" => "light"})
     assert %{"user" => "Nex", "page" => "page state", "theme" => "light"} = assert_json(next)
   end
 
-  test "sends HTTP and HTMX write requests with the appropriate CSRF defaults" do
+  test "sends HTTP write requests with the appropriate CSRF defaults" do
     post("/save", %{name: "example"}) |> assert_status(200)
-    hx_delete("/remove") |> assert_status(200) |> assert_hx_header("HX-Retarget", "#items")
+    delete("/remove") |> assert_status(204)
 
     assert %{"csrf" => nil, "body" => %{"name" => "API"}} =
              post("/api/items", %{name: "API"}) |> assert_status(200) |> assert_json()
   end
 
   test "supports missing and invalid CSRF tokens" do
-    hx_post("/save", %{}, csrf: false) |> assert_status(403)
+    post("/save", %{}, csrf: false) |> assert_status(403)
     post("/save", %{}, csrf: "bad-token") |> assert_status(403)
   end
 
-  test "asserts standard and HTMX redirects" do
+  test "asserts standard redirects" do
     post("/go") |> assert_redirect("/next") |> assert_status(302)
-    hx_post("/go") |> assert_redirect("/next") |> assert_hx_header("hx-redirect", "/next")
-    hx_post("/go", %{}, headers: [{"hx-request", "false"}]) |> assert_redirect("/next")
   end
 end

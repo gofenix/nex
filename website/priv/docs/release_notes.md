@@ -1,5 +1,13 @@
 # Nex Release Notes
 
+## Migrating from HTMX to LiveView (source checkout)
+
+1. Remove the HTMX script, request headers, response helpers and swap listeners. Use standard links for document navigation.
+2. Keep native SSR, static pages, ISR and APIs on `use Nex`. Keep ordinary HTTP form handlers on plain SSR pages only.
+3. For interactive pages, switch to `use Nex.Page`. Initialize a map in `mount()` or `mount(req)` and write `def render()` with implicit HEEx assigns. Keep writes out of mount because it runs again on connection.
+4. Replace action URLs with literal `phx-click`, `phx-change` or `phx-submit` names. Register events from external components using `events [:name]`. Replace HTML fragments with map patches from `increment(state)` or `add_todo(params, state)`.
+5. Remove custom client setup. Nex supplies the endpoint and scripts automatically. Rebuild the manifest and test the [counter and form](/docs/core_liveview_guide) over a connected browser session.
+
 ## 0.5.1 (source checkout)
 
 ### Migrating from 0.5.0
@@ -10,13 +18,12 @@
 4. Pass Elixir values directly to `Nex.json/1`, which now encodes strings too. Switch pre-encoded payloads to `Nex.raw_json/1`.
 5. Move side effects outside `Nex.Store.update/3` callbacks, which may run more than once. Store and Session use node-local ETS by default. To share state, configure every connected node, including the owner, with the same node name atom, for example `Nex.Config.configure(state_node: :"state@host")`. Restarting the owner loses the data. A refresh changes the page ID without deleting the old entry immediately. Local POST forms carry `_nex_page_id` automatically.
 6. Flash messages survive redirects. Read them with `Nex.Flash.get/1` or `Nex.Flash.peek_all/0` during rendering. Nex clears them after the first successful SSR page GET (HTTP 200 HTML), even if unread. Static pages and prefetch requests leave them intact. Use `Nex.Flash.pop_all/0` to consume them earlier.
-7. Run `mix nex.check` and your request tests. Checks reject literal request arguments such as `def create("todo")` and missing files for literal `hx-get="/static/..."` targets under `priv/static/`. `Nex.Test` now runs through `Nex.Router`. Dispatch uses the method and path segments returned by middleware unless it halts the request. HEAD uses GET without a response body. OPTIONS on a matched route defaults to 204 with an `Allow` header. APIs can override these defaults with `head/1` and `options/1`. Unsupported HTTP methods return 405.
+7. Run `mix nex.check` and your request tests. Checks reject literal request arguments such as `def create("todo")`. `Nex.Test` now runs through `Nex.Router`. Dispatch uses the method and path segments returned by middleware unless it halts the request. HEAD uses GET without a response body. OPTIONS on a matched route defaults to 204 with an `Allow` header. APIs can override these defaults with `head/1` and `options/1`. Unsupported HTTP methods return 405.
 
 ### Rendering and navigation
 
 Pages default to request-time rendering (`:ssr`). For public content, use `def render_mode, do: :static` or `def render_mode, do: {:revalidate, 60}` to allow regeneration after 60 seconds. Dynamic routes in either mode require `paths/0` to return a list of unique maps with string keys matching the route parameters, for example `def paths, do: [%{"slug" => "intro"}]` for `[slug].ex`. See [Static rendering](/docs/static_rendering).
 
-Use `<.link href="/docs">Docs</.link>` for HTMX navigation. Give a persistent element the same unique `id` and `hx-preserve` on both pages. Add `prefetch={true}` to opt into hover or focus prefetch for eligible local static or revalidating pages.
 
 Pages can return HEEx from `head(assigns)` to add metadata or override the document title.
 

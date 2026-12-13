@@ -46,47 +46,29 @@ mix nex.dev
 Choose `basic` when you want the smallest possible scaffold around pages, APIs, and components.
 Choose `saas` when you want auth, SQLite via NexBase, a protected dashboard, and starter CRUD on day one.
 
-## 🚀 5-Minute Hello World
+## Your first LiveView page
 
-1.  **Create your first page**:
-    Nex uses file system routing. Write the following in `src/pages/index.ex`:
+The examples here target the source checkout. Verify that your app uses a `nex_core` version with `Nex.Page` support. To try this checkout directly, replace the generated dependency with `{:nex_core, path: "/absolute/path/to/nex/framework"}` in `mix.exs` and run `mix deps.get`.
 
-    ```elixir
-    defmodule MyApp.Pages.Index do
-      use Nex
+Replace `src/pages/index.ex` with this counter.
 
-      def mount(_req) do
-        %{message: "Hello, Nex!"}
-      end
+```elixir
+defmodule MyApp.Pages.Index do
+  use Nex.Page
 
-      def render(assigns) do
-        ~H"""
-        <div class="p-8 text-center">
-          <h1 class="text-4xl font-bold text-indigo-600">{@message}</h1>
-          <p class="mt-4 text-gray-600">Welcome to the minimalist server-driven Web world.</p>
-          <button hx-post="/say_hi"
-                  hx-target="#response"
-                  class="mt-6 px-4 py-2 bg-indigo-500 text-white rounded">
-            Click Me
-          </button>
-          <div id="response" class="mt-4 font-semibold text-green-600"></div>
-        </div>
-        """
-      end
+  def mount(), do: %{count: 0}
 
-      def say_hi(_req) do
-        Nex.html("<span>Hello from your Nex action!</span>")
-      end
-    end
-    ```
+  def render() do
+    ~H"""
+    <button phx-click="increment">Count: {@count}</button>
+    """
+  end
 
-2.  **Run the development server**:
-    ```bash
-    mix nex.dev
-    ```
+  def increment(state), do: %{count: state.count + 1}
+end
+```
 
-3.  **Visit the page**:
-    Open your browser and go to `http://localhost:4000`. Try clicking the button and experience interaction without a full page refresh.
+Run `mix nex.dev` and open `http://localhost:4000`. Click the button twice to see **Count: 2**. Nex configures the endpoint and loads the LiveView client automatically.
 
 ## 📁 Project Structure
 
@@ -104,27 +86,23 @@ Nex's directory structure follows "convention over configuration," aiming to eli
 
 ## Verify Your App
 
-Run `mix nex.check` to validate discovered routes, static HTMX targets, and handler signatures. Use `mix nex.check --json` for machine-readable output. A check with errors exits unsuccessfully.
+Run `mix nex.check` to validate discovered routes and handler signatures. Use `mix nex.check --json` for machine-readable output. A check with errors exits unsuccessfully.
 
 Inspect source declarations with `mix nex.routes` or `mix nex.routes --json`. Use `MIX_ENV=prod mix nex.routes --json` to inspect the compiled manifest even when the source tree is absent. Run `mix nex.check` separately to validate the source. Run `MIX_ENV=prod mix nex.build` to compile the app, validate routes and request contracts, and write a route manifest to the app’s `ebin` directory. Pages render at request time by default. Opt in to [static generation and incremental regeneration](/docs/static_rendering) for public pages. To create a standalone release, run `MIX_ENV=prod mix release` after the build.
 
-Use `Nex.Test` in ExUnit to send requests through `Nex.Router`. For the Hello World page above, add this test:
+Test the handler directly in ExUnit. Check the connected button separately in a browser.
 
 ```elixir
-defmodule MyApp.HelloTest do
+defmodule MyApp.CounterTest do
   use ExUnit.Case
-  use Nex.Test
+  alias MyApp.Pages.Index
 
-  test "the root action returns a greeting" do
-    page = get("/") |> assert_status(200)
-
-    hx_post("/say_hi", %{}, from: page)
-    |> assert_status(200)
-    |> assert_html("Hello from your Nex action!")
+  test "increment changes the initial count" do
+    assert Index.increment(Index.mount()) == %{count: 1}
   end
 end
 ```
 
-HTMX request helpers set `HX-Request`. Use `from: conn` to carry cookies and the page ID, and `csrf: false` to exercise CSRF rejection. Use `assert_redirect/2` or `assert_hx_header/3` for redirect and HTMX response assertions.
+Use `Nex.Test` for HTTP requests to native pages and APIs.
 
 See the [Nex v0.5.1 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for the full framework rules.

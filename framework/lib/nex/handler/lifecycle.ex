@@ -14,9 +14,7 @@ defmodule Nex.Handler.Lifecycle do
     get_req_header(conn, "x-nex-prefetch") == [] and
       get_req_header(conn, "sec-purpose") != ["prefetch"] and
       match?(["text/html" <> _ | _], get_resp_header(conn, "content-type")) and
-      Enum.all?(["hx-redirect", "hx-location", "hx-refresh", "location"], fn header ->
-        get_resp_header(conn, header) == []
-      end)
+      get_resp_header(conn, "location") == []
   end
 
   defp final_page?(_), do: false
