@@ -2,23 +2,24 @@ defmodule NexWebsite.Pages.Docs.Path do
   use Nex
 
   def mount(req) do
-    path_segments = Map.get(req.query, "path", [])
-    slug = Enum.join(path_segments, "/")
+    case Map.get(req.query, "path", []) do
+      [] -> document("intro")
+      [slug] -> document(slug)
+      _ -> Nex.status(404)
+    end
+  end
 
-    # Show the introduction at /docs.
-    slug = if slug == "", do: "intro", else: slug
-
-    case load_doc(slug) do
-      {:ok, content, title} ->
-        %{
-          title: "#{title} - Nex Documentation",
-          doc_content: content,
-          current_slug: slug,
-          sidebar: get_sidebar()
-        }
-
-      {:error, _} ->
-        Nex.status(404)
+  defp document(slug) do
+    with true <- Regex.match?(~r/\A[a-z0-9_]+\z/, slug),
+         {:ok, content, title} <- load_doc(slug) do
+      %{
+        title: "#{title} - Nex Documentation",
+        doc_content: content,
+        current_slug: slug,
+        sidebar: get_sidebar()
+      }
+    else
+      _ -> Nex.status(404)
     end
   end
 
@@ -126,7 +127,7 @@ defmodule NexWebsite.Pages.Docs.Path do
 
   defp load_doc(slug) do
     filename = slug <> ".md"
-    path = Path.join([:code.priv_dir(:nex_website), "docs", filename])
+    path = Application.app_dir(:nex_website, ["priv", "docs", filename])
 
     with {:ok, markdown} <- File.read(path) do
       html = Earmark.as_html!(markdown, code_class_prefix: "language-")

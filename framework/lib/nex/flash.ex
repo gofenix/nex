@@ -1,8 +1,8 @@
 defmodule Nex.Flash do
-  @moduledoc "One-time flash messages for Nex applications."
+  @moduledoc "Session messages that persist across redirects until consumed, cleared, or expired."
 
   @flash_key :__nex_flash__
-  @doc "Puts a flash message. Stored in session, survives one redirect."
+  @doc "Stores a flash message by type. Use pop_all/0 to consume messages explicitly."
   def put(type, message) when is_atom(type) do
     Nex.Session.put(@flash_key, Map.put(peek_all(), type, message))
     :ok

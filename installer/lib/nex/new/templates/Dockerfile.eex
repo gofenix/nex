@@ -1,8 +1,14 @@
 FROM elixir:1.18-alpine
 RUN apk add --no-cache build-base git openssl ncurses-libs
 WORKDIR /app
+ENV MIX_ENV=prod
 RUN mix local.hex --force && mix local.rebar --force
+
+COPY mix.exs mix.lock* ./
+RUN mix deps.get --only prod && mix deps.compile
+
+# Keep src available for route discovery at startup.
 COPY . .
-RUN mix deps.get
+RUN MIX_ENV=prod mix nex.build
 EXPOSE 4000
 CMD ["mix", "nex.start"]

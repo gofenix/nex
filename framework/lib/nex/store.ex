@@ -24,6 +24,7 @@ defmodule Nex.Store do
         page_id = Nex.Utils.generate_hex(16)
         set_page_id(page_id)
         page_id
+
       id ->
         id
     end
@@ -42,14 +43,24 @@ defmodule Nex.Store do
     StateTable.ensure(@table)
     StateTable.put(@table, id, StateTable.lookup(@table, id), key, value, &expiry/0)
   end
-  @doc "Update value in page store"
+
+  @doc "Atomically updates a value. The callback must be pure because contention can retry it."
   def update(key, default, fun) do
     id = get_page_id()
     StateTable.ensure(@table)
-    row = StateTable.lookup(@table, id)
-    value = fun.(Map.get(StateTable.data(row), key, default))
-    StateTable.put(@table, id, row, key, value, &expiry/0)
+    update_row(id, key, default, fun)
   end
+
+  defp update_row(id, key, default, fun) do
+    row = StateTable.lookup(@table, id)
+    data = StateTable.data(row)
+    value = fun.(Map.get(data, key, default))
+
+    if StateTable.write(@table, row, {id, Map.put(data, key, value), expiry()}),
+      do: value,
+      else: update_row(id, key, default, fun)
+  end
+
   @doc "Delete value from page store"
   def delete(key) do
     StateTable.delete(@table, current_row(), key, &expiry/0)
@@ -62,20 +73,24 @@ defmodule Nex.Store do
     :ets.delete(@table, page_id)
     :ok
   end
+
   @impl true
   def init(_opts) do
     StateTable.ensure(@table)
     schedule_cleanup()
     {:ok, %{table: @table}}
   end
+
   @impl true
   def handle_info(:cleanup, state) do
     cleanup_expired()
     schedule_cleanup()
     {:noreply, state}
   end
+
   @impl true
   def handle_info(_msg, state), do: {:noreply, state}
+
   defp current_row do
     StateTable.lookup(@table, get_page_id())
   rescue
@@ -83,8 +98,10 @@ defmodule Nex.Store do
       StateTable.ensure(@table)
       StateTable.lookup(@table, get_page_id())
   end
+
   defp expiry, do: System.system_time(:millisecond) + @default_ttl
   defp schedule_cleanup, do: Process.send_after(self(), :cleanup, @cleanup_interval)
+
   defp cleanup_expired do
     count = StateTable.cleanup_expired(@table)
     if count > 0, do: Logger.debug("[Nex.Store] Cleaned up #{count} expired entries")

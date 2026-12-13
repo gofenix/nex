@@ -5,7 +5,7 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
   These tests generate real projects, compile them, start dev servers,
   and make HTTP requests to verify everything works.
 
-  Run with: mix test --include e2e
+  Run with: mix test --include e2e_server
   """
   use ExUnit.Case, async: false
   import ExUnit.CaptureIO
@@ -54,26 +54,24 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
     test "compiles without errors", %{project: p} do
       assert {_, 0} = run(p, "mix", ["deps.get"])
       assert {_, 0} = run(p, "mix", ["compile"])
+      assert {_, 0} = run(p, "mix", ["nex.check"])
     end
 
     # Server test — run with: mix test --include e2e_server
-    # Requires compiled project and available port
     @tag :e2e_server
     test "starts and serves pages and API", %{project: p} do
-      run(p, "mix", ["deps.get"])
-      port = 4301
-      server = start_server(p, port)
-      on_exit(fn -> stop_server(server) end)
+      with_server(p, fn port ->
+        {status, body} = http_get(port, "/")
+        assert status == 200
+        assert body =~ "<!DOCTYPE html>"
+        assert body =~ "htmx.org"
+        assert body =~ "csrf-token"
 
-      {status, body} = http_get(port, "/")
-      assert status == 200
-      assert body =~ "<!DOCTYPE html>"
-      assert body =~ "htmx.org"
-      assert body =~ "csrf-token"
-
-      {status, body} = http_get(port, "/api/hello")
-      assert status == 200
-      assert body =~ "hello"
+        {status, body} = http_get(port, "/api/hello")
+        assert status == 200
+        assert %{"message" => "Hello, World!", "timestamp" => timestamp} = body
+        assert {:ok, _, 0} = DateTime.from_iso8601(timestamp)
+      end)
     end
   end
 
@@ -114,24 +112,22 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
     test "compiles without errors", %{project: p} do
       assert {_, 0} = run(p, "mix", ["deps.get"])
       assert {_, 0} = run(p, "mix", ["compile"])
+      assert {_, 0} = run(p, "mix", ["nex.check"])
     end
 
     @tag :e2e_server
     test "starts and serves pages and health endpoint", %{project: p} do
-      run(p, "mix", ["deps.get"])
-      port = 4303
-      server = start_server(p, port)
-      on_exit(fn -> stop_server(server) end)
+      with_server(p, fn port ->
+        # Homepage loads
+        {status, body} = http_get(port, "/")
+        assert status == 200
+        assert body =~ "<!DOCTYPE html>"
 
-      # Homepage loads
-      {status, body} = http_get(port, "/")
-      assert status == 200
-      assert body =~ "<!DOCTYPE html>"
-
-      # Health API responds
-      {status, body} = http_get(port, "/api/health")
-      assert status == 200
-      assert body =~ "ok"
+        # Health API responds
+        {status, body} = http_get(port, "/api/health")
+        assert status == 200
+        assert %{"ok" => true, "service" => "e2e_saas", "database" => "ready"} = body
+      end)
     end
   end
 
@@ -252,72 +248,57 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
     {output, code}
   end
 
-  defp start_server(project, port) do
-    # Ensure deps are compiled first
-    run(project, "mix", ["compile"])
+  defp with_server(project, test) do
+    assert {_, 0} = run(project, "mix", ["deps.get"])
+    assert {_, 0} = run(project, "mix", ["compile"])
 
-    # Start server as a background OS process
-    port_str = Integer.to_string(port)
-
-    spawn_port =
+    server =
       Port.open({:spawn_executable, System.find_executable("mix")}, [
         :binary,
         :exit_status,
         :stderr_to_stdout,
-        args: ["nex.dev"],
+        args: ["nex.dev", "--host", "127.0.0.1", "--port", "0"],
         cd: String.to_charlist(project),
-        env: [
-          {~c"PORT", String.to_charlist(port_str)},
-          {~c"MIX_ENV", ~c"dev"}
-        ]
+        env: [{~c"MIX_ENV", ~c"dev"}]
       ])
 
-    wait_for_port(port, 30_000)
-    spawn_port
-  end
-
-  defp stop_server(port_ref) when is_port(port_ref) do
     try do
-      Port.close(port_ref)
-    catch
-      _, _ -> :ok
-    end
-
-    # Also kill any lingering BEAM processes on the port
-    System.cmd("lsof", ["-ti", ":4301,:4302,:4303"], stderr_to_stdout: true)
-    |> case do
-      {pids, 0} ->
-        pids
-        |> String.trim()
-        |> String.split("\n", trim: true)
-        |> Enum.each(fn pid -> System.cmd("kill", ["-9", pid]) end)
-
-      _ ->
-        :ok
+      test.(await_listener(server, ""))
+    after
+      stop_server(server)
     end
   end
 
-  defp stop_server(_), do: :ok
+  defp await_listener(server, log) do
+    receive do
+      {^server, {:data, data}} ->
+        log = log <> data
 
-  defp wait_for_port(port, timeout) do
-    deadline = System.monotonic_time(:millisecond) + timeout
-    do_wait_for_port(port, deadline)
+        case Regex.run(~r/URL: http:\/\/127\.0\.0\.1:(\d+)\s/, log) do
+          [_, port] -> String.to_integer(port)
+          nil -> await_listener(server, log)
+        end
+
+      {^server, {:exit_status, status}} ->
+        flunk("Server exited with status #{status}:\n#{log}")
+    after
+      30_000 -> flunk("Timed out waiting for listener:\n#{log}")
+    end
   end
 
-  defp do_wait_for_port(port, deadline) do
-    if System.monotonic_time(:millisecond) > deadline do
-      raise "Server didn't start on port #{port} within timeout"
-    end
+  defp stop_server(server) do
+    with {:os_pid, pid} <- Port.info(server, :os_pid) do
+      System.cmd("kill", ["-TERM", Integer.to_string(pid)], stderr_to_stdout: true)
 
-    case :gen_tcp.connect(~c"127.0.0.1", port, [], 500) do
-      {:ok, socket} ->
-        :gen_tcp.close(socket)
-        # Give server a moment to fully initialize
-        Process.sleep(500)
-
-      {:error, _} ->
-        Process.sleep(1_000)
-        do_wait_for_port(port, deadline)
+      receive do
+        {^server, {:exit_status, _}} -> :ok
+      after
+        5_000 ->
+          if Port.info(server, :os_pid) == {:os_pid, pid} do
+            System.cmd("kill", ["-KILL", Integer.to_string(pid)], stderr_to_stdout: true)
+            assert_receive {^server, {:exit_status, _}}, 5_000
+          end
+      end
     end
   end
 
@@ -341,7 +322,6 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
   end
 
   defp cleanup(project) do
-    # Stop any servers that may still be running
     parent = Path.dirname(project)
     File.rm_rf!(parent)
   end

@@ -1,4 +1,4 @@
-# Nex Framework Contract (v0.5)
+# Nex Framework Contract (v0.5.1)
 
 This document is the single source of truth for Nex's core invariants.
 Framework code, `mix nex.check`, `Nex.Test`, `mix nex.new` templates, `AGENTS.md`, and `.agents/skills/nex-project/SKILL.md` must conform to this contract with zero exceptions.
@@ -25,6 +25,8 @@ Every request entry point in Nex receives a `%Nex.Req{}` struct:
 | `req.path` | Raw request path string (e.g. `"/users/42"`). |
 | `req.private` | Underlying `conn.private` map. |
 
+Path segments are decoded once, so `%252F` becomes `%2F`. Repeated top-level query keys preserve order, so `?tag=a&tag=b` gives `req.query["tag"] == ["a", "b"]`.
+
 ### HTMX Request Inspection (`Nex.HTMX`)
 
 - `Nex.HTMX.request?(req)` — `true` when `HX-Request` header is present and not `"false"`.
@@ -45,7 +47,8 @@ Pages, Page Actions, and API Handlers share one unified response pipeline (`Nex.
 All response constructors return `%Nex.Response{}`:
 
 - `Nex.html(content, opts \\ [])` — accepts binary string or `%Phoenix.LiveView.Rendered{}` (`~H"..."`).
-- `Nex.json(data, opts \\ [])` — JSON-encodes non-binary data with `application/json`.
+- `Nex.json(data, opts \\ [])` — JSON-encodes every value, including strings, with `application/json`.
+- `Nex.raw_json(encoded, opts \\ [])` — sends pre-encoded JSON bytes unchanged.
 - `Nex.text(text, opts \\ [])` — plain text with `text/plain`.
 - `Nex.empty(opts \\ [])` — empty `text/html` body (`""`) with status `200` by default (so HTMX swaps clear targets cleanly; pass `status: 204` for no-content APIs).
 - `Nex.redirect(to, opts \\ [])` — HTMX-aware everywhere:
@@ -75,7 +78,7 @@ Pipe-friendly helpers accepting either `%Nex.Response{}`, `%Phoenix.LiveView.Ren
 - **`mount(req)`**:
   - Plain map `%{...}` (not a struct) → renders `render(assigns)` wrapped in `_app.ex` and `_document.ex`.
   - `%Nex.Response{}` → handled by `Nex.Handler.Responder` (e.g. `Nex.redirect("/login")`, `Nex.status(404)`). When status is `>= 400` and body is `""`, renders the standard error page for that status.
-- **Page Action `action(req)` and API Handler `get/post/put/patch/delete(req)`**:
+- **Page Action `create(req)` and API Handler `get/post/put/patch/delete(req)`**:
   - `%Nex.Response{}` → handled by `Nex.Handler.Responder`.
   - `%Phoenix.LiveView.Rendered{}` (`~H"..."`) → treated identically to `Nex.html(heex)`.
 
@@ -95,14 +98,20 @@ Routes are discovered strictly from the filesystem:
 - `src/api/**/*.ex` → HTTP method handlers (`get/1`, `post/1`, `put/1`, `patch/1`, `delete/1`) under `/api/*`, and WebSocket handlers under `/ws/*`.
 - `src/components/**/*.ex` → reusable components (not routed).
 
+Dispatch uses the method and path segments returned by middleware unless it halts the request. HEAD uses GET without a response body. OPTIONS on a matched route defaults to 204 with an `Allow` header. APIs can override these defaults with `head/1` and `options/1`. Unsupported HTTP methods return 405.
+
 ### Precedence
 
 Segment priority from highest to lowest:
 `static` > `[dynamic]` > `[...catchall]` > `[[...optional_catchall]]`.
 
-### Explicit Action Paths (Zero Magic)
+Both catch-all forms must be the final route segment. `[...path]` requires one or more segments. `[[...path]]` accepts zero or more.
 
-Action paths are always resolved strictly from the request URL path — **never rewritten by client JS and never guessed from `Referer`**:
+### Explicit Action Paths
+
+Use a public function such as `def create(req)` for a Page Action. There is no action macro. Keep helpers private with `defp`. Nex reserves `mount`, `render`, `layout`, and `head` for the page lifecycle.
+
+Action paths are resolved from the effective request path — **never rewritten by client JS and never guessed from `Referer`**:
 
 - Single segment `POST /create` → `Pages.Index.create/1`
 - Multi segment `POST /todos/create` → `Pages.Todos.Index.create/1` (or `Pages.Todos.create/1`)
@@ -118,6 +127,7 @@ HTMX requests, standard HTML `<form>` submissions, `curl`, and `Nex.Test` theref
 - Page shell uses two-phase convention layouts:
   - `src/pages/_app.ex` (`MyApp.Pages.App`) — optional app chrome wrapper receiving page assigns + `@inner_content`. Pages may opt out with `def layout, do: :none` or specify a custom module.
   - `src/pages/_document.ex` (`MyApp.Pages.Document`) — optional HTML document shell.
+  - Optional page `head(assigns)` returns HEEx for the document head. A page title replaces the document title.
   - Legacy `MyApp.Layouts` is removed.
 - `use Nex` imports HEEx (`~H`, `render_slot`), `raw/1`, `Nex.CSRF`, `Nex.Helpers`, `Nex.HTMX`, and aliases `Nex.Cookie`, `Nex.Session`, `Nex.Flash` consistently across Pages, Components, Layouts, and APIs (APIs may return JSON or HTMX HTML partials with `~H`).
 
@@ -127,9 +137,11 @@ HTMX requests, standard HTML `<form>` submissions, `curl`, and `Nex.Test` theref
 
 ### State Boundaries
 
-- `Nex.Store` — ephemeral page-view state scoped by `X-Nex-Page-Id` (cleared on full page refresh).
+Store and Session use node-local ETS. Restarting the node loses this state.
+
+- `Nex.Store` uses `X-Nex-Page-Id` or the hidden `_nex_page_id` field in ordinary local POST forms. A full refresh creates a new page ID. The previous ETS entry remains until expiry or explicit cleanup. Keep `Nex.Store.update/3` callbacks pure because concurrent writes can cause retries.
 - `Nex.Session` — signed-cookie + server-side ETS session state (persists across navigations).
-- `Nex.Flash` — one-time session messages surviving one redirect.
+- Flash messages persist across redirects in the session. `Nex.Flash.get/1` and `Nex.Flash.peek_all/0` leave them intact. Call `Nex.Flash.pop_all/0` to read and clear all messages.
 - `Nex.Cookie` — HTTP cookies persisted to response headers.
 - `NexBase` — persistent SQL database (SQLite / PostgreSQL).
 
@@ -142,5 +154,7 @@ HTMX requests, standard HTML `<form>` submissions, `curl`, and `Nex.Test` theref
 
 ## 6. Verification Guardrails
 
+Inspect routes with `mix nex.routes` or `mix nex.routes --json`. Run `MIX_ENV=prod mix nex.build` to compile the app, validate routes and request contracts, and write a route manifest to the app’s `ebin` directory. Nex 0.5.1 supports request-time rendering. The build does not generate static pages (SSG), perform incremental regeneration (ISR), or automatically package a standalone release.
+
 - `mix nex.check [--json]` validates discovered routes, HEEx `hx-*` targets, and handler signatures statically.
-- `Nex.Test` executes requests through the real `Nex.Handler` pipeline with first-class HTMX/CSRF/session assertions.
+- `Nex.Test` executes requests through `Nex.Router` with first-class HTMX/CSRF/session assertions.

@@ -30,6 +30,12 @@
  - a batteries-included enterprise platform
  - the best fit for complex SPAs
  
+## Nex 0.5.1 (unreleased)
+
+This checkout targets 0.5.1. The Hex quick start below installs the published installer. See the [migration notes for 0.5.0 apps](website/priv/docs/release_notes.md) before upgrading.
+
+Inspect routes with `mix nex.routes` or `mix nex.routes --json`. Run `MIX_ENV=prod mix nex.build` to compile the app, validate routes and request contracts, and write a route manifest to the app’s `ebin` directory. Nex 0.5.1 supports request-time rendering. The build does not generate static pages (SSG), perform incremental regeneration (ISR), or automatically package a standalone release.
+
 ## Quick Start
 
 ```bash
@@ -77,14 +83,15 @@ mix nex.new my_app --starter saas
  ### Pages and Routing
  
  - File-based routing from `src/pages/`
- - Dynamic segments like `[id]`, `[slug]`, and `[...path]`
- - Convention-over-configuration module structure
+ - Dynamic segments like `[id]` and `[slug]`. Both catch-all forms must be the final route segment. `[...path]` requires one or more segments. `[[...path]]` accepts zero or more.
+ - Use a public function such as `def create(req)` for a Page Action. There is no action macro. Keep helpers private with `defp`. Nex reserves `mount`, `render`, `layout`, and `head` for the page lifecycle.
+ - Optional `head(assigns)` returns HEEx for the document head.
  
  ### HTMX and SSR
 
 - HTML-first rendering with HEEx templates
 - HTMX integration out of the box (`Nex.HTMX` helpers for inspecting requests and controlling swaps, history, and events)
-- Automatic CSRF handling for state-changing requests
+- CSRF protection for Page Actions. Local POST forms carry hidden `_csrf_token` and `_nex_page_id` fields.
 - Partial updates without SPA plumbing
  
  ### APIs and Realtime
@@ -101,7 +108,7 @@ mix nex.new my_app --starter saas
  - Low-boilerplate layouts and page modules
  - `AGENTS.md` bootstrap plus a project-local `SKILL.md` for AI assistants
  - `mix nex.check` validates routes, HTMX targets, and handler signatures. Use `--json` for machine-readable results.
- - `Nex.Test` exercises requests through the real handler pipeline.
+ - `Nex.Test` exercises requests through `Nex.Router`.
  - Built-in static file serving
  - Example gallery and product-shaped apps in the same repository
  
@@ -113,7 +120,7 @@ mix nex.new my_app --starter saas
  
  ### Main Product Line: Nex
  
- - `framework/` — the core Nex framework published as `nex_core`
+ - `framework/` — the core Nex framework package `nex_core`
  - `installer/` — `mix nex.new` project generator
  - `nex_base/` — schema-less database layer and query builder
  - `examples/` — the Nex gallery, including focused patterns and larger app examples
@@ -165,7 +172,7 @@ If you want the fastest path into Nex, use this sequence:
  
  ## Documentation and Packages
  
- - [Nex v0.5 Contract](NEX_CONTRACT.md)
+ - [Nex v0.5.1 Contract](NEX_CONTRACT.md)
  - [Official Documentation](https://nex-framework.up.railway.app/docs)
  - [Hex Package: nex_core](https://hex.pm/packages/nex_core)
  - [Hex Package: nex_new](https://hex.pm/packages/nex_new)

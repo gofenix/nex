@@ -10,15 +10,23 @@ defmodule Nex.Handler.Stream do
       {"cache-control", "no-cache, no-transform"},
       {"connection", "keep-alive"}
     ]
+
     conn =
       Enum.reduce(headers, conn, fn {key, value}, acc -> put_resp_header(acc, key, value) end)
+
     conn =
       Enum.reduce(response.headers, conn, fn {key, value}, acc ->
         put_resp_header(acc, String.downcase(to_string(key)), to_string(value))
       end)
-    Process.put(:nex_sse_conn, send_chunked(conn, response.status))
-    run_callback(response.body)
+
+    if conn.method == "HEAD" do
+      send_resp(conn, response.status, "")
+    else
+      Process.put(:nex_sse_conn, send_chunked(conn, response.status))
+      run_callback(response.body)
+    end
   end
+
   defp run_callback(callback) do
     callback.(&send_event/1)
     Process.get(:nex_sse_conn)
@@ -27,6 +35,7 @@ defmodule Nex.Handler.Stream do
       Logger.error(
         "SSE stream error: #{inspect(error)}\n#{Exception.format_stacktrace(__STACKTRACE__)}"
       )
+
       Process.get(:nex_sse_conn)
   catch
     :connection_closed ->
@@ -35,25 +44,31 @@ defmodule Nex.Handler.Stream do
   after
     Process.delete(:nex_sse_conn)
   end
+
   defp send_event(data) do
     case chunk(Process.get(:nex_sse_conn), format_sse_chunk(data)) do
       {:ok, conn} ->
         Process.put(:nex_sse_conn, conn)
         conn
+
       {:error, :closed} ->
         throw(:connection_closed)
     end
   end
+
   defp format_sse_chunk({:raw, data}) when is_binary(data), do: data
   defp format_sse_chunk("data: " <> _ = data), do: data
   defp format_sse_chunk("event: " <> _ = data), do: data
   defp format_sse_chunk(data) when is_binary(data), do: "data: #{data}\n\n"
+
   defp format_sse_chunk(%{event: event, data: data}) do
     lines = data |> encode_sse_data() |> String.split("\n") |> Enum.map_join("\n", &"data: #{&1}")
     "event: #{event}\n#{lines}\n\n"
   end
+
   defp format_sse_chunk(data) when is_map(data) or is_list(data),
     do: "data: #{Jason.encode!(data)}\n\n"
+
   defp encode_sse_data(data) when is_binary(data), do: data
   defp encode_sse_data(data), do: Jason.encode!(data)
 end

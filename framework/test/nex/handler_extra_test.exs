@@ -84,11 +84,11 @@ defmodule Nex.Handler.ExtraTest do
     assert is_struct(result, Plug.Conn)
   end
 
-  test "handle/1 handles OPTIONS gracefully" do
+  test "OPTIONS returns 404 for a missing route" do
     conn = conn(:options, "/")
     result = Handler.handle(conn)
     assert is_struct(result, Plug.Conn)
-    assert result.status == 405
+    assert result.status == 404
   end
 
   test "handle/1 rescues exceptions and returns 500 error page" do

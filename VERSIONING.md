@@ -12,9 +12,9 @@ Even if only one package is modified, all packages will upgrade their version nu
 
 | Package | Directory | Hex Name | Current Version |
 |--------|-----------|----------|-----------------|
-| nex_core | framework/ | nex_core | 0.5.0 |
-| nex_base | nex_base/ | nex_base | 0.5.0 |
-| nex_new | installer/ | nex_new | 0.5.0 |
+| nex_core | framework/ | nex_core | 0.5.1 |
+| nex_base | nex_base/ | nex_base | 0.5.1 |
+| nex_new | installer/ | nex_new | 0.5.1 |
 
 ## Version Number Locations
 

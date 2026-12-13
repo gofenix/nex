@@ -26,10 +26,10 @@ defmodule Nex.Handler.PageExtraTest do
   end
 
   describe "page handle/3 for unsupported methods" do
-    test "returns 405 for OPTIONS method" do
+    test "returns 404 for OPTIONS on an unknown page" do
       conn = conn(:options, "/some-page")
       result = Page.handle(conn, :options, ["some-page"])
-      assert result.status == 405
+      assert result.status == 404
     end
   end
 end

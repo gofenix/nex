@@ -2,13 +2,15 @@
 
 Define API handlers in `src/api/`. Each file is routed under `/api`, such as `src/api/todos/index.ex` at `/api/todos` and `src/api/todos/[id].ex` at `/api/todos/42`.
 
+Dispatch uses the method and path segments returned by middleware unless it halts the request. HEAD uses GET without a response body. OPTIONS on a matched route defaults to 204 with an `Allow` header. APIs can override these defaults with `head/1` and `options/1`. Unsupported HTTP methods return 405.
+
 ## Request Fields
 
 Each HTTP handler receives `Nex.Req`, the same struct used by page mounts and actions.
 
 | Field | Contents |
 | :--- | :--- |
-| `req.query` | Query string and path parameters. Path parameters take precedence. |
+| `req.query` | Query string and path parameters. Path parameters take precedence. Repeated scalar query keys become ordered lists. |
 | `req.body` | Parsed request body, which may be a map, a `Plug.Upload`, or `nil`. |
 | `req.headers` | Map of lowercase header names to string values. |
 | `req.cookies` | Read-only map of incoming cookies. Use `Nex.Cookie` to set cookies. |
@@ -56,6 +58,8 @@ end
 
 API handlers and Page Actions return `Nex.Response` or rendered HEEx. Both go through `Nex.Handler.Responder`. Use `Nex.json/2` for JSON, `Nex.text/2` for plain text, `Nex.html/2` or HEEx for HTML, and `Nex.empty(status: 204)` for a no-content API response. Use `Nex.status/2` and `Nex.header/3` to adjust the HTTP response. `Nex.redirect/2` and `Nex.refresh/1` are HTMX-aware in APIs as well as pages.
 
-Use `Nex.Test` to exercise handlers through the request pipeline. For example, `get("/api/todos/42") |> assert_status(200) |> assert_json()` returns the decoded body for further assertions.
+`Nex.json("ok")` sends the JSON string `"ok"`, including the quotes. Use `Nex.raw_json/2` only for pre-encoded JSON, for example `Nex.raw_json(Jason.encode!(todo))`.
 
-See the [Nex v0.5 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for the full response and HTMX rules.
+Use `Nex.Test` to exercise handlers through `Nex.Router`. For example, `get("/api/todos/42") |> assert_status(200) |> assert_json()` returns the decoded body for further assertions.
+
+See the [Nex v0.5.1 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for the full response and HTMX rules.

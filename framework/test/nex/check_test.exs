@@ -210,6 +210,8 @@ defmodule Nex.CheckTest do
     assert %{"ok" => true, "routes" => %{"pages" => [%{"module" => "NexCore.Pages.Index"}]}} =
              Jason.decode!(output)
 
+    assert capture_io(fn -> Mix.Tasks.Nex.Routes.run(["--json"]) end) == output
+
     File.write!(file, "defmodule NexCore.Pages.Index do\nend")
 
     output =
@@ -220,6 +222,99 @@ defmodule Nex.CheckTest do
       end)
 
     assert %{"ok" => false, "issues" => [%{"code" => "missing_render"}]} = Jason.decode!(output)
+  end
+
+  test "rejects missing sources, wrong modules, invalid mounts and flat action parameters", %{
+    src: src
+  } do
+    assert [%{code: :missing_source}] = check(Path.join(src, "missing")).issues
+
+    write(src, "pages/index.ex", """
+    defmodule Wrong.Pages.Other do
+      def render(_assigns), do: "Wrong"
+    end
+    """)
+
+    write(src, "pages/other.ex", """
+    defmodule Demo.Pages.Other do
+      def mount(), do: %{}
+      def render(_assigns), do: "Page"
+      def update(%{"id" => _}), do: Nex.empty()
+    end
+    """)
+
+    assert %{ok: false, issues: issues} = check(src)
+
+    assert Enum.sort(Enum.map(issues, & &1.code)) ==
+             [
+               :invalid_action_signature,
+               :invalid_mount_signature,
+               :invalid_route,
+               :missing_render
+             ]
+  end
+
+  test "rejects invalid catch-all positions, repeated parameters and overlapping patterns", %{
+    src: src
+  } do
+    for {name, mod} <- [
+          {"[...rest]/edit", "Rest.Edit"},
+          {"[id]/[id]", "Id.Id"},
+          {"docs/index", "Docs.Index"},
+          {"docs/[[...slug]]", "Docs.Slug"},
+          {"docs/[...path]", "Docs.Path"}
+        ] do
+      write(src, "pages/#{name}.ex", "defmodule Demo.Pages.#{mod} do\n def render(_), do: 1\nend")
+    end
+
+    assert %{ok: false, issues: issues} = check(src)
+    assert Enum.count(issues, &(&1.code == :duplicate_route)) == 2
+    assert Enum.count(issues, &(&1.code == :invalid_route)) == 2
+  end
+
+  test "shares action and method eligibility with the runtime and checks API templates", %{
+    src: src
+  } do
+    write(src, "pages/index.ex", """
+    defmodule Demo.Pages.Index do
+      def render(_), do: "Page"
+      def mount(_), do: %{}
+      def layout(_), do: :none
+      def head(_), do: []
+      def create(_), do: Nex.empty()
+      defp helper(_), do: Nex.empty()
+    end
+    defmodule Demo.Shared do
+      def mount(), do: :unrelated
+      def other(_), do: :not_found
+    end
+    """)
+
+    write(src, "api/items.ex", ~S'''
+    defmodule Demo.Api.Items do
+      def head(_), do: Nex.empty()
+      def options(_), do: Nex.empty()
+      def get(_), do: ~S(<button hx-post="/mount"></button>)
+    end
+    ''')
+
+    assert %{routes: routes, issues: [%{code: :broken_hx_target}]} = check(src)
+    assert [%{actions: ["create"]}] = routes.pages
+    assert [%{methods: ["GET", "HEAD", "OPTIONS"]}] = routes.api
+  end
+
+  test "rejects page routes shadowed by framework dispatch", %{src: src} do
+    for prefix <- ~w(api ws static) do
+      write(src, "pages/#{prefix}/index.ex", """
+      defmodule Demo.Pages.#{Macro.camelize(prefix)}.Index do
+        def render(_assigns), do: "hidden"
+      end
+      """)
+    end
+
+    assert %{ok: false, issues: issues} = check(src)
+    assert length(issues) == 3
+    assert Enum.all?(issues, &(&1.message =~ "reserved"))
   end
 
   defp check(src), do: Nex.Check.run(src_path: src, app_module: Demo)

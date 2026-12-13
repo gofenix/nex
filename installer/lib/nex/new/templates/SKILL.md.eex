@@ -7,27 +7,30 @@ description: Follow the Nex v0.5 routing, request, response, HTMX, state, and co
 
 ## Routes and handlers
 
-- Create routes with files in `src/pages/` and `src/api/`. A page exposes a GET mount and named write actions. An API exposes `get/1`, `post/1`, `put/1`, `patch/1`, or `delete/1` under `/api/*`, and WebSocket handlers under `/ws/*`. Put reusable, unrouted components in `src/components/`.
-- Segment precedence is static, dynamic (`[id]`), catch-all (`[...path]`), then optional catch-all (`[[...path]]`). An `index.ex` route uses its parent directory's URL.
+- Create routes with files in `src/pages/` and `src/api/`. A page defines `render/1`, an optional `mount/1` for GET, and named write actions. Use ordinary public functions such as `def create(req)` for actions and `defp` for helpers. Reserve `mount`, `render`, `layout`, and `head` for page callbacks. An API exposes `get/1`, `post/1`, `put/1`, `patch/1`, or `delete/1` under `/api/*`, and WebSocket handlers under `/ws/*`. Define `head/1` or `options/1` in API modules only to override the default HTTP handlers. Put reusable, unrouted components in `src/components/`.
+- Segment precedence is static, dynamic (`[id]`), catch-all (`[...path]`), then optional catch-all (`[[...path]]`). Catch-all segments must be last. Only the optional form matches zero segments. An `index.ex` route uses its parent directory's URL.
 - Use explicit action URLs in `hx-post`, `hx-put`, `hx-patch`, `hx-delete`, and native form actions. Nex resolves the URL directly, independent of client scripts and the Referer header.
 - For example, `POST /create` invokes `Pages.Index.create/1`, `POST /todos/create` invokes `Pages.Todos.Index.create/1` or `Pages.Todos.create/1`, and `POST /users/42/save` invokes `Pages.Users.Id.save/1` with `req.query["id"] == "42"`.
 
 ## Request and response contract
 
-Every mount, action, and API handler receives `%Nex.Req{}`. Use `req` or `_req`. Read path and query-string parameters from `req.query`, with path values taking precedence. The separate `req.body` contains the parsed map, a `Plug.Upload`, or `nil` when no body is present. `req.headers` maps lowercased names to string values. Incoming `req.cookies` are read-only. `req.method` is uppercase, `req.path` is the raw request path, and `req.private` is the underlying `conn.private` map.
+Every mount, action, and API handler receives `%Nex.Req{}`. Use `req` or `_req`. Read path and query-string parameters from `req.query`, with decoded path values taking precedence. Repeated top-level query keys yield lists in request order. The separate `req.body` contains the parsed map, a `Plug.Upload`, or `nil` when no body is present. `req.headers` maps lowercased names to string values. Incoming `req.cookies` are read-only. `req.method` is uppercase, `req.path` is the raw request path, and `req.private` is the underlying `conn.private` map.
 
 ```elixir
+# src/pages/index.ex
 def mount(_req), do: %{title: "Home"}
 def save(req) do
   name = (req.body || %{})["name"]
   Nex.html("Saved") |> Nex.HTMX.trigger("saved", %{name: name})
 end
+
+# src/api/users/[id].ex
 def get(req), do: Nex.json(%{id: req.query["id"]})
 ```
 
 A mount returns a plain assigns map for `render/1` or a `%Nex.Response{}`. An action or API handler returns a `%Nex.Response{}` or rendered HEEx, which is sent as HTML. The same responder handles every route. An empty mount response with status 400 or higher, such as `Nex.status(404)`, renders the standard error page. Use these return types exclusively.
 
-- `Nex.html/1,2` accepts HTML or rendered HEEx. `Nex.json/1,2` encodes non-binary data as JSON. `Nex.text/1,2` sends plain text.
+- `Nex.html/1,2` accepts HTML or rendered HEEx. `Nex.json/1,2` encodes all values, including strings. Use `Nex.raw_json/1,2` for pre-encoded JSON only. `Nex.text/1,2` sends plain text.
 - `Nex.empty()` returns an empty HTML body with status 200 for clearing an HTMX target. Use `Nex.empty(status: 204)` to skip the swap.
 - `Nex.status(code, body)` constructs a response with an optional body. Pipe a response into `Nex.status(code)` or `Nex.header(key, value)` to update it. Header keys are lowercased.
 - `Nex.redirect(to, opts)` sends HTMX clients status 200 with `HX-Redirect` and other clients a redirect using `Location` and status 302 by default.
@@ -37,15 +40,15 @@ A mount returns a plain assigns map for `render/1` or a `%Nex.Response{}`. An ac
 ## Layout and HTMX
 
 - Use HTMX as Nex's sole first-class frontend protocol. `use Nex` provides HEEx (`~H` and `render_slot/1`), `raw/1`, `Nex.CSRF`, `Nex.Helpers`, `Nex.HTMX`, and the `Cookie`, `Session`, and `Flash` aliases in pages, components, layouts, and APIs. Use HEEx `:for` and `:if` directives.
-- The optional `src/pages/_app.ex` (`Pages.App`) wraps rendered content with shared chrome. It receives page assigns and `@inner_content`. Set `def layout, do: :none` to skip it or return a custom module to replace it. The optional `src/pages/_document.ex` (`Pages.Document`) wraps the result in the HTML shell. Use `raw(@inner_content)` in both shells. For custom error pages, use files such as `src/pages/404.ex` (`Pages.Error404`). Error pages use the document and their configured app layout.
-- Nex injects the CSRF meta token and adds the token to HTMX requests. Let Nex manage these for HTMX forms.
-- Inspect requests with `Nex.HTMX.request?/1` (an `HX-Request` header other than `false`), `boosted?/1` (`HX-Boosted: true`), or `target/1`, `trigger_name/1`, `trigger_id/1`, and `current_url/1` (header values or `nil`).
+- The optional `src/pages/_app.ex` (`Pages.App`) wraps rendered content with shared chrome. It receives page assigns and `@inner_content`. Set `def layout, do: :none` to skip it or return a custom module to replace it. The optional `src/pages/_document.ex` (`Pages.Document`) wraps the result in the HTML shell. Use `raw(@inner_content)` in both shells. Return HEEx from a page’s optional `head(assigns)` to add metadata. For custom error pages, use files such as `src/pages/404.ex` (`Pages.Error404`). Error pages use the document and their configured app layout.
+- Nex injects the CSRF meta token and adds the token to HTMX requests. Use local form paths so Nex can inject `_csrf_token` and `_nex_page_id` into write forms.
+- Inspect requests with `Nex.HTMX.request?/1` (a nonempty `HX-Request` header other than `false`), `boosted?/1` (`HX-Boosted: true`), or `target/1`, `trigger_name/1`, `trigger_id/1`, and `current_url/1` (header values or `nil`).
 - Pipe a response, rendered HEEx, or HTML into `push_url/2`, `replace_url/2`, `trigger/2,3`, `trigger_after_swap/2,3`, `trigger_after_settle/2,3`, `retarget/2`, or `reswap/2`. Each returns a `Nex.Response`.
 
 ## State and configuration
 
 - `Nex.Store` holds ephemeral state by `X-Nex-Page-Id` and resets on full refresh.
-- `Nex.Session` persists across navigation with a signed cookie and server-side ETS. `Nex.Flash` stores messages for one redirect.
+- `Nex.Session` persists across navigation with a signed cookie and server-side ETS. Consume redirect messages with `Nex.Flash.pop_all()`. Reading with `get/1` leaves them in the session.
 - Use `Nex.Cookie` to write cookies to response headers and NexBase to store durable SQL data in SQLite or PostgreSQL.
 - Put runtime settings such as `PORT`, `HOST`, `DATABASE_URL`, and `SECRET_KEY_BASE` in an untracked `.env`. Load them with `Nex.Env.init/0` and read them with `Nex.Env`. Keep `config/*.exs` out of the project.
 - Pass framework options (`plugs`, `rate_limit`, `error_page_module`, `app_module`, `src_path`, `priv_dir`) to `Nex.Supervisor.start_link(opts)` or `Nex.Config.configure/1`. Set them in one place. When `mix nex.dev` or `mix nex.start` owns the supervisor, use `Nex.Config.configure/1` during app startup.
@@ -53,4 +56,4 @@ A mount returns a plain assigns map for `render/1` or a `%Nex.Response{}`. An ac
 
 ## Verification
 
-Start with `mix nex.dev` for development or `mix nex.start` for production. Run `mix format` and `mix nex.check` (optionally `--json`) to check routes, handler signatures, and HEEx `hx-*` targets. Add `use Nex.Test` in ExUnit and run `mix test` (auto-configures `app_module`, test signing key, and CSRF); pipe `hx_post("/save", body, from: conn)` into `assert_status(200)` to reuse cookies and page ID. For browser checks, open the app with `agent-browser` and run `agent-browser snapshot -i`.
+Start with `mix nex.dev` for development or run `MIX_ENV=prod mix nex.build` followed by `MIX_ENV=prod mix nex.start` for production. Inspect discovered routes with `mix nex.routes`. Run `mix format` and `mix nex.check` (optionally `--json`) to check routes, handler signatures, and HEEx `hx-*` targets. Add `use Nex.Test` in ExUnit and run `mix test` (auto-configures `app_module`, test signing key, and CSRF); pipe `hx_post("/save", body, from: conn)` into `assert_status(200)` to reuse cookies and page ID. For browser checks, open the app with `agent-browser` and run `agent-browser snapshot -i`.

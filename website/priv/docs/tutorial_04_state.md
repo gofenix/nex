@@ -6,7 +6,7 @@ In traditional Web development, managing the state of asynchronous interactions 
 
 The philosophy of `Nex.Store` is: **State should be bound to the current page lifecycle.**
 
-*   **Ephemeral**: State is automatically reset upon a full page refresh (full page load).
+*   **Ephemeral**: A full refresh starts a new page scope.
 *   **Persistent (During Interactions)**: State persists during asynchronous HTMX requests (Action calls).
 *   **Isolation**: State is isolated between different browser tabs, even for the same page.
 
@@ -28,7 +28,7 @@ Nex.Store.put(:user_name, "Alice")
 
 ### Updating State
 ```elixir
-# Update state using a function (atomic operation)
+# Keep this callback pure. Concurrent updates can trigger retries.
 Nex.Store.update(:count, 0, &(&1 + 1))
 ```
 
@@ -41,9 +41,9 @@ Nex.Store.delete(:items)
 
 This is the core of Nex's state management.
 1.  **Generation**: Every time you refresh the page (initiate a standard GET request), Nex generates a new random `page_id`.
-2.  **Binding**: All `Nex.Store` operations are actually stored as `{page_id, key} -> value`.
+2.  **Binding**: Each page ID scopes one row in node-local ETS.
 3.  **Tracking**: Nex automatically injects a script into the page. When HTMX initiates a request, the script automatically adds the `X-Nex-Page-Id` header.
-4.  **Invalidation**: When you click browser refresh or visit the URL directly, you get a new `page_id`. Since the old ID cannot be found, the state appears to "reset" on the server.
+4.  **Ordinary forms**: Local POST forms carry a hidden `_nex_page_id` field. Refreshing changes the ID and leaves the old row for TTL cleanup.
 
 > **Tip**: This is the design intent of Nex—to simulate the user's temporary memory on the current page. If you need persistent state across pages or sessions, use a traditional database like PostgreSQL.
 

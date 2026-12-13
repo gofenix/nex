@@ -8,3 +8,17 @@ erl_crash.dump
 .vscode/
 .idea/
 .elixir_ls/
+.env
+.env.*
+**/*.pem
+**/*.key
+db/*.db*
+db/*.sqlite*
+.agents/
+.github/
+AGENTS.md
+test/
+cover/
+tmp/
+node_modules/
+.formatter.exs

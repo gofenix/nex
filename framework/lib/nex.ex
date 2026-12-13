@@ -16,13 +16,19 @@ defmodule Nex do
     end
   end
 
-  @type json_data :: map() | list() | String.t()
+  @type json_data :: map() | list() | String.t() | number() | boolean() | nil
   @type response_options :: [status: non_neg_integer(), headers: %{String.t() => String.t()}]
   @doc "Constructs a JSON response."
   @spec json(json_data(), response_options()) :: Response.t()
   def json(data, opts \\ [])
+  def json(data, opts) when is_binary(data), do: raw_json(Jason.encode!(data), opts)
   def json(data, []), do: %Response{body: data}
   def json(data, opts), do: response(data, opts, "application/json")
+  @doc "Sends an already encoded JSON document without encoding it again."
+  @spec raw_json(binary(), response_options()) :: Response.t()
+  def raw_json(encoded, opts \\ []) when is_binary(encoded),
+    do: response(encoded, opts, "application/json")
+
   @doc "Constructs a text response."
   @spec text(String.t(), response_options()) :: Response.t()
   def text(text, opts \\ []), do: response(text, opts, "text/plain")

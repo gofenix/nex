@@ -56,7 +56,7 @@ children = [{Nex.Supervisor, nex_opts}]
 Supervisor.start_link(children, strategy: :one_for_one)
 ```
 
-Pass `src_path` and `priv_dir` here when using non-default directories. See the [Nex v0.5 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for configuration boundaries.
+Pass `src_path` and `priv_dir` here when using non-default directories. See the [Nex v0.5.1 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for configuration boundaries.
 
 ## 5. Best Practices
 

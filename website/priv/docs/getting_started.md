@@ -106,7 +106,9 @@ Nex's directory structure follows "convention over configuration," aiming to eli
 
 Run `mix nex.check` to validate discovered routes, static HTMX targets, and handler signatures. Use `mix nex.check --json` for machine-readable output. A check with errors exits unsuccessfully.
 
-Use `Nex.Test` in ExUnit to send requests through the real Nex handler. For the Hello World page above, add this test:
+Inspect routes with `mix nex.routes` or `mix nex.routes --json`. Run `MIX_ENV=prod mix nex.build` to compile the app, validate routes and request contracts, and write a route manifest to the app’s `ebin` directory. Nex 0.5.1 supports request-time rendering. The build does not generate static pages (SSG), perform incremental regeneration (ISR), or automatically package a standalone release.
+
+Use `Nex.Test` in ExUnit to send requests through `Nex.Router`. For the Hello World page above, add this test:
 
 ```elixir
 defmodule MyApp.HelloTest do
@@ -125,4 +127,4 @@ end
 
 HTMX request helpers set `HX-Request`. Use `from: conn` to carry cookies and the page ID, and `csrf: false` to exercise CSRF rejection. Use `assert_redirect/2` or `assert_hx_header/3` for redirect and HTMX response assertions.
 
-See the [Nex v0.5 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for the full framework rules.
+See the [Nex v0.5.1 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for the full framework rules.

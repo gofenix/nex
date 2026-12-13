@@ -33,7 +33,7 @@ defmodule Mix.Tasks.Nex.NewTest do
     assert_v05_contract(project_path, ["/increment", "/reset"])
 
     mix_exs = File.read!(Path.join(project_path, "mix.exs"))
-    assert mix_exs =~ "{:nex_core,"
+    assert mix_exs =~ ~s({:nex_core, "~> #{Mix.Project.config()[:version]}"})
     refute mix_exs =~ "{:nex_base,"
 
     doc = File.read!(Path.join(project_path, "src/pages/_document.ex"))
@@ -54,6 +54,26 @@ defmodule Mix.Tasks.Nex.NewTest do
     assert skill =~ "name: nex-project"
     assert skill =~ "Nex.Req"
     assert skill =~ "req.body"
+  end
+
+  test "generates a production build with cached dependencies", %{tmp_dir: tmp_dir} do
+    project = generate_project(tmp_dir, "production_app")
+    dockerfile = File.read!(Path.join(project, "Dockerfile"))
+    ignore = File.read!(Path.join(project, ".dockerignore")) |> String.split()
+
+    assert dockerfile =~ "ENV MIX_ENV=prod"
+
+    assert dockerfile =~
+             "COPY mix.exs mix.lock* ./\nRUN mix deps.get --only prod && mix deps.compile"
+
+    assert dockerfile =~ "COPY . .\nRUN MIX_ENV=prod mix nex.build"
+    assert dockerfile =~ ~s(CMD ["mix", "nex.start"])
+
+    for pattern <- ~w(.env .env.* db/*.db* test/ deps/ _build/ .agents/) do
+      assert pattern in ignore
+    end
+
+    refute "src/" in ignore
   end
 
   test "rejects the removed frontend option", %{tmp_dir: tmp_dir} do
@@ -85,7 +105,10 @@ defmodule Mix.Tasks.Nex.NewTest do
     ])
 
     mix_exs = File.read!(Path.join(project_path, "mix.exs"))
-    assert mix_exs =~ "{:nex_base,"
+    version = Mix.Project.config()[:version]
+    assert {:ok, _} = Version.parse(version)
+    assert mix_exs =~ ~s({:nex_core, "~> #{version}"})
+    assert mix_exs =~ ~s({:nex_base, "~> #{version}"})
     assert mix_exs =~ "{:ecto_sqlite3,"
     assert mix_exs =~ "{:pbkdf2_elixir,"
 

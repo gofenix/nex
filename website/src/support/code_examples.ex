@@ -4,10 +4,8 @@ defmodule NexWebsite.CodeExamples do
   Reads Markdown files and extracts code blocks for display.
   """
 
-  @examples_dir "priv/code_examples"
-
   def get(filename) do
-    path = Path.join([@examples_dir, filename])
+    path = Application.app_dir(:nex_website, ["priv", "code_examples", filename])
     content = File.read!(path)
     extract_code_block(content, filename)
   end
@@ -20,10 +18,12 @@ defmodule NexWebsite.CodeExamples do
   defp extract_code_block(markdown, filename) do
     # Extract content between ```language and ```
     lang = detect_language(filename)
+
     case Regex.run(~r/```(\w*)\n(.*?)```/s, markdown) do
       [_, block_lang, code] ->
         code_lang = if block_lang == "", do: lang, else: block_lang
         {String.trim(code), code_lang}
+
       _ ->
         {String.trim(markdown), lang}
     end

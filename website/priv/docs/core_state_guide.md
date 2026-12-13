@@ -25,7 +25,7 @@ In HTMX's interaction model, we often need to store data that is "longer than a 
 *   Current page sorting and filtering criteria.
 *   Sidebar collapse state.
 
-By binding to `page_id`, Nex ensures that these states are automatically cleared when the user **refreshes the page**, avoiding the "dirty state" residue problems common in traditional Session mechanisms.
+A full refresh creates a new page ID. The previous ETS entry remains until expiry or explicit cleanup. Keep `Nex.Store.update/3` callbacks pure because concurrent writes can cause retries.
 
 ## 3. Session, Cookies, and Flash
 
@@ -51,21 +51,20 @@ Nex.Cookie.put("theme", "dark", max_age: 86400 * 30)
 ```
 
 ### `Nex.Flash`
-A specialized session store for one-time messages (e.g., "User saved successfully!").
-*   Flash messages survive exactly one redirect.
-*   They are automatically cleared after being read.
+Flash messages persist across redirects in the session. `Nex.Flash.get/1` and `Nex.Flash.peek_all/0` leave them intact. Call `Nex.Flash.pop_all/0` to read and clear all messages.
+
 ```elixir
 # In your action
 Nex.Flash.put(:success, "Profile updated")
 Nex.redirect("/profile")
 
 # In your layout or page
-flash = Nex.Flash.get(:success)
+flash = Nex.Flash.pop_all()
 ```
 
 ## 4. ETS Implementation and Performance
 
-`Nex.Store` and `Nex.Session` are implemented under the hood using Erlang's **ETS (Erlang Term Storage)** tables:
+`Nex.Store` and `Nex.Session` use node-local ETS. Other nodes cannot read these entries, and restarting the node loses them.
 
 *   **Concurrency**: ETS supports extremely high concurrent reads and writes, suitable for handling real-time interactions for a large number of users.
 *   **Memory-Resident**: Data is stored in memory, providing extremely fast access.

@@ -19,6 +19,19 @@ When you access a URL directly via the browser address bar (GET request), Nex pe
     *   **Automated Injection**: Automatically injects `<meta name="csrf-token">` before `</head>`, and injects a JS snippet (CSRF + Page ID configuration for HTMX) before `</body>`.
 6.  **Respond to Client**: Returns the full HTML document.
 
+Define an optional page callback to add HEEx to the document head. A page title replaces the default title.
+
+```elixir
+def head(assigns) do
+  ~H"""
+  <title>{@title}</title>
+  <meta name="description" content={@description} />
+  """
+end
+```
+
+Return `title` and `description` from `mount/1` for this example.
+
 ## 2. Asynchronous Interaction (Action Update)
 
 When you initiate a request via HTMX (e.g., `hx-post`), the lifecycle changes:
@@ -37,7 +50,7 @@ When you initiate a request via HTMX (e.g., `hx-post`), the lifecycle changes:
 This is one of the most important design decisions in the Nex architecture:
 
 *   **Full Page Refresh (F5)**: The browser discards all current state, Nex initiates a new GET request, and a **brand new Page ID** is generated.
-*   **Consequence**: Since `Nex.Store` state is bound to the `page_id`, old state becomes inaccessible (and is later cleaned up by TTL).
+*   **Consequence**: Since `Nex.Store` state is bound to the `page_id`, the new page starts fresh while the old entry remains until cleanup.
 *   **Design Intent**: Ensures the Web application behaves according to the user's intuition—"refreshing the page returns to the initial state," avoiding complex stale data cleanup issues.
 
 ## Summary

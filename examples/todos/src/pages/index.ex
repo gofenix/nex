@@ -34,10 +34,14 @@ defmodule Todos.Pages.Index do
       </form>
 
       <ul id="todo-list" data-testid="todo-list" class="space-y-2">
-        <.todo_item :for={todo <- @todos} todo={todo} />
+        {Enum.map(@todos, &render_item/1)}
       </ul>
     </div>
     """
+  end
+
+  defp render_item(todo) do
+    Phoenix.HTML.html_escape(todo_item(%{todo: todo}))
   end
 
   def create_todo(req) do

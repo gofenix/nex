@@ -10,28 +10,57 @@ defmodule Nex.Handler.Api do
   @response_hint ~s(Return %Nex.Response{} via Nex.json/2, Nex.html/2, Nex.text/2, Nex.empty/1, Nex.redirect/2, Nex.refresh/1, Nex.status/2, or Nex.stream/1, or return a ~H"..." template.)
   def handle(conn, method, ["api" | rest]), do: route(conn, method, rest)
   def handle(conn, method, path), do: route(conn, method, path)
+
   defp route(conn, method, path) do
     case Nex.RouteDiscovery.resolve(:api, path) do
       {:ok, module, params} -> handle_endpoint(conn, method, module, params)
       :error -> Errors.send_json_error(conn, 404, "Not Found")
     end
   end
+
   defp handle_endpoint(conn, method, module, path_params) do
     case Plug.Conn.get_req_header(conn, "x-nex-page-id") do
-      [id | _] -> Nex.Store.set_page_id(id)
-      [] -> Nex.Store.defer_page_id()
+      [id | _] ->
+        Nex.Store.set_page_id(id)
+
+      [] ->
+        case conn.body_params do
+          %{"_nex_page_id" => id} when is_binary(id) and id != "" -> Nex.Store.set_page_id(id)
+          _ -> Nex.Store.defer_page_id()
+        end
     end
-    req = Nex.Req.from_plug_conn(conn, path_params)
-    if function_exported?(module, method, 1) do
+
+    method =
+      if method == :head and not function_exported?(module, :head, 1), do: :get, else: method
+
+    if method in Nex.RouteDiscovery.api_methods() and function_exported?(module, method, 1) do
+      req = Nex.Req.from_plug_conn(conn, path_params)
+
+      req =
+        if is_map(req.body), do: %{req | body: Map.delete(req.body, "_nex_page_id")}, else: req
+
       send_api_response(conn, apply(module, method, [req]))
     else
-      Errors.send_json_error(conn, 405, "Method Not Allowed")
+      allowed =
+        Enum.filter(Nex.RouteDiscovery.api_methods(), fn verb ->
+          verb == :options or function_exported?(module, verb, 1) or
+            (verb == :head and function_exported?(module, :get, 1))
+        end)
+
+      allow = Enum.map_join(allowed, ", ", &String.upcase(Atom.to_string(&1)))
+      conn = Plug.Conn.put_resp_header(conn, "allow", allow)
+
+      if method == :options,
+        do: Plug.Conn.send_resp(conn, 204, ""),
+        else: Errors.send_json_error(conn, 405, "Method Not Allowed")
     end
   end
+
   defp send_api_response(conn, response)
        when is_struct(response, Response) or is_struct(response, Rendered) do
     Responder.send_response(conn, response)
   end
+
   defp send_api_response(conn, other) do
     Logger.error("""
     [Nex] API Response Error!
@@ -40,6 +69,7 @@ defmodule Nex.Handler.Api do
 
     Received: #{inspect(other)}
     """)
+
     if Nex.Config.dev?() do
       Errors.send_json(conn, 500, %{
         error: "Internal Server Error: Invalid Response Type",

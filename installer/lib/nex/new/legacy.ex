@@ -48,12 +48,8 @@ defmodule Nex.New.Legacy do
     Regex.match?(~r/^[a-z][a-z0-9_]*$/, name) and name not in reserved
   end
 
-  def nex_core_version do
-    case Application.spec(:nex_new, :vsn) do
-      nil -> "0.4.2"
-      vsn -> List.to_string(vsn)
-    end
-  end
+  @version Mix.Project.config() |> Keyword.fetch!(:version)
+  def nex_core_version, do: @version
 
   def project_skill_path, do: ".agents/skills/nex-project/SKILL.md"
 end

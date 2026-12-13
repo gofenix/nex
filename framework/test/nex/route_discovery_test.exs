@@ -88,6 +88,15 @@ defmodule Nex.RouteDiscoveryTest do
       assert result == {:ok, "MyApp.Pages.Users.Id", %{"id" => "123"}}
     end
 
+    test "required catch-alls consume at least one segment and cannot have a suffix" do
+      route = %{pattern: [static: "docs", catchall: "path"], module_parts: ["Docs", "Path"]}
+      assert RouteDiscovery.match_route([route], ["docs"], "Demo", "Pages") == :error
+      invalid = %{route | pattern: route.pattern ++ [static: "edit"]}
+      assert RouteDiscovery.match_route([invalid], ["docs", "x"], "Demo", "Pages") == :error
+      repeated = %{route | pattern: [dynamic: "id", dynamic: "id"]}
+      assert RouteDiscovery.match_route([repeated], ["a", "b"], "Demo", "Pages") == :error
+    end
+
     test "matches catch-all route" do
       routes = [
         %{
@@ -323,14 +332,32 @@ defmodule Nex.RouteDiscoveryTest do
                  {:ok, RouteDiscoveryActionScope.Pages.Index, "save", %{}}
 
         assert RouteDiscovery.resolve(:action, ["show"]) == :error
+
+        for name <- ["mount", "render", "layout", "head", "module_info", "__info__", "missing"] do
+          assert RouteDiscovery.resolve(:action, [name]) == :error
+          assert RouteDiscovery.resolve(:action, ["users", "42", name]) == :error
+        end
       end)
     end
 
-    test "root action resolves to Pages.Index.index" do
+    test "index actions disappear after removing the index file and clearing the cache" do
+      with_tmp_src_path(fn tmp_dir ->
+        index = Path.join(tmp_dir, "pages/index.ex")
+        File.mkdir_p!(Path.dirname(index))
+        File.write!(index, "")
+        Nex.Config.configure(src_path: tmp_dir, app_module: "RouteDiscoveryActionScope")
+        assert {:ok, _, "save", %{}} = RouteDiscovery.resolve(:action, ["save"])
+        File.rm!(index)
+        RouteDiscovery.clear_cache()
+        assert :error = RouteDiscovery.resolve(:action, ["save"])
+      end)
+    end
+
+    test "root requires an exported Pages.Index.index/1 action" do
       Application.put_env(:nex_core, :app_module, "RouteDiscoveryActionScope")
 
-      assert RouteDiscovery.resolve(:action, []) ==
-               {:ok, RouteDiscoveryActionScope.Pages.Index, "index", %{}}
+      assert RouteDiscovery.resolve(:action, []) == :error
+      assert Nex.Test.post("/").status == 404
     end
 
     test "root and single-segment actions return error when Pages.Index does not exist" do
@@ -372,10 +399,15 @@ defmodule Nex.RouteDiscoveryTest do
 end
 
 defmodule RouteDiscoveryActionScope.Pages.Index do
+  def mount(_req), do: %{}
+  def render(_assigns), do: "Home"
+  def head(_assigns), do: []
   def save(_req), do: :index
 end
 
 defmodule RouteDiscoveryActionScope.Pages.Users.Id do
+  def layout(_), do: :none
+  def render(_assigns), do: "User"
   def save(_req), do: :user
   def show(_req), do: :user
 end

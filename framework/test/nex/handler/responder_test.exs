@@ -142,9 +142,34 @@ defmodule Nex.Handler.ResponderTest do
       assert get_resp_header(result, "x-custom") == ["value"]
     end
 
+    test "encodes string literals in fast and normal JSON responses" do
+      for opts <- [[], [headers: %{"x-demo" => "kept"}]], value <- ["hello", ~s({"id":42})] do
+        resp = Responder.send_response(conn(:get, "/"), Nex.json(value, opts))
+        assert Jason.decode!(resp.resp_body) == value
+      end
+    end
+
+    test "mount errors preserve headers and honor an inactive HTMX request" do
+      for value <- ["false", ""] do
+        request = conn(:get, "/") |> put_req_header("hx-request", value)
+        response = Nex.status(404) |> Nex.header("x-demo", "kept")
+        result = Responder.send_response(request, response, mode: :mount)
+        assert get_resp_header(result, "x-demo") == ["kept"]
+        assert result.resp_body =~ "<html"
+      end
+    end
+
+    test "HEAD on an event stream sends headers without running the producer" do
+      resp = Nex.stream(fn _send -> send(self(), :started) end)
+      result = Responder.send_response(conn(:head, "/"), resp)
+      assert result.resp_body == ""
+      assert hd(get_resp_header(result, "content-type")) =~ "text/event-stream"
+      refute_received :started
+    end
+
     test "passes through encoded JSON and non-JSON iodata" do
       json = ~s({"ok":true})
-      assert Responder.send_response(conn(:get, "/"), Nex.json(json)).resp_body == json
+      assert Responder.send_response(conn(:get, "/"), Nex.raw_json(json)).resp_body == json
 
       response = %Response{body: ["i", ["odata"]], content_type: nil}
       assert Responder.send_response(conn(:get, "/"), response).resp_body == "iodata"

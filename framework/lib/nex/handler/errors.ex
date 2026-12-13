@@ -41,7 +41,7 @@ defmodule Nex.Handler.Errors do
       send_json_error(conn, status, message)
     else
       html =
-        if get_req_header(conn, "hx-request") == [],
+        if not Nex.HTMX.request?(conn),
           do: build_error_page(conn, status, message, error),
           else: htmx_error(status, message)
       conn |> put_resp_content_type("text/html") |> send_resp(status, html)
@@ -89,6 +89,7 @@ defmodule Nex.Handler.Errors do
         do: [exception_section(error), stacktrace_section(), request_section(conn)],
         else: []
     details = IO.iodata_to_binary(details)
+    title = "#{status} — #{message}"
     message = html_escape(message)
     body = """
     <div class="header">
@@ -101,7 +102,7 @@ defmodule Nex.Handler.Errors do
       <a href="/" class="back-link">← Back to Home</a>
     </div>
     """
-    Layout.default_document(body, "#{status} — #{message}", @styles)
+    Layout.default_document(body, title, @styles)
   end
   defp section(title, body) do
     """

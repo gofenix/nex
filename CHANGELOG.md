@@ -5,6 +5,20 @@ All notable changes to the Nex framework will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Nex 0.5.1] - Unreleased
+
+### Fixed
+
+- Align runtime routing, route checks, and generated apps with the Pages Router contract.
+- Honor middleware rewrites, decode path segments once, retain repeated query values, and handle unsupported HTTP methods explicitly.
+- Build a route manifest for releases, inspect routes without starting a server, and invalidate stale routes on reload.
+- Support page-specific head/1 metadata, keep form state across submissions, and honor HOST at startup.
+- Exercise the full router in Nex.Test and retry concurrent page state updates against the latest value.
+
+### Migration
+
+- `Nex.json("hello")` now encodes a JSON string. Use `Nex.raw_json/1` for an already encoded JSON payload.
+
 ## [Nex 0.5.0] - 2026-12-07
 
 ### Performance

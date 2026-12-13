@@ -17,10 +17,10 @@ Nex validates CSRF tokens on state-changing Page Action requests.
 1.  **Token Generation**: Every time a page is initially rendered, Nex generates a signed CSRF token for the page.
 2.  **Meta Tag Injection**: Nex automatically injects `<meta name="csrf-token" content="...">` into `</head>` on every page render.
 3.  **Script Injection**: Nex automatically injects a lightweight JS snippet that listens for all HTMX requests (`htmx:configRequest` event) and puts the Token in the `X-CSRF-Token` request header.
-4.  **Form Token Injection**: Nex automatically injects a hidden `_csrf_token` input into all forms with `method="post/put/patch/delete"` **and** all HTMX forms using `hx-post`, `hx-put`, `hx-patch`, or `hx-delete`.
+4.  **Form fields**: During full page rendering, Nex adds hidden `_csrf_token` and `_nex_page_id` inputs to local write forms, including ordinary POST forms. Use relative URLs. Absolute and protocol-relative targets skip injection.
 5.  **Server Validation**: Nex's handler automatically intercepts and validates the token from the request header or the form body. If validation fails, the request is rejected (403 Forbidden).
 
-> **Fully Automated**: Developers do not need to add `{meta_tag()}`, `hx-headers={hx_headers()}`, or `{csrf_input_tag()}` anywhere. Just write your forms and HTMX attributes — Nex handles all security boilerplate automatically.
+The Page Action reads the page ID from the header or form and removes `_nex_page_id` from `req.body` before calling your function.
 
 ## 3. State Isolation (Page ID)
 
@@ -54,3 +54,23 @@ end
 ```
 
 Use `Nex.header/3` for additional response headers. See the [Action routing guide](/docs/core_action_guide) for explicit paths and response constructors.
+
+## 6. Navigate with ordinary links
+
+Place the navigation and any persistent controls in the shared `_app.ex` layout.
+Keep a real `href` so links still work without JavaScript.
+
+```html
+<nav hx-boost="true">
+  <a href="/">Home</a>
+  <a href="/projects">Projects</a>
+</nav>
+<audio id="player" hx-preserve="true" controls src="/static/music.mp3"></audio>
+```
+
+Boosted links update browser history. HTMX keeps the player during swaps when
+the next document contains a matching element with the same stable ID.
+History restoration can reuse a cached snapshot or request a fresh page.
+A newly rendered page gets a new `page_id`. Preserving a DOM element does
+not preserve `Nex.Store` across page IDs. Use `Nex.Session` for state that
+must survive navigation.

@@ -8,6 +8,33 @@ defmodule Nex.Handler.PageTest do
 
   alias Nex.Handler.Page
 
+  defmodule MetadataApp.Pages.Document do
+    def render(assigns) do
+      """
+      <html><head>
+        <title>Default</title>
+        <meta name="viewport" content="width=device-width">
+        <meta name="description" content="old">
+        <meta property="og:title" content="old">
+        <link href="/old" rel="canonical">
+      </head><body>#{assigns.inner_content}</body></html>
+      """
+    end
+  end
+
+  defmodule HeadPage do
+    use Nex
+
+    def head(assigns) do
+      ~H"""
+      <title>{@title} | Nex</title>
+      <meta name="description" content={@description} />
+      <meta property="og:title" content={@title} />
+      <link rel="canonical" href="/new" />
+      """
+    end
+  end
+
   setup do
     original_app = Application.get_env(:nex_core, :app_module)
     original_src = Application.get_env(:nex_core, :src_path)
@@ -115,11 +142,45 @@ defmodule Nex.Handler.PageTest do
       [_, token] = Regex.run(~r/<meta name="csrf-token" content="([^"]+)"/, html)
       input = ~s(<input type="hidden" name="_csrf_token" value="#{token}">)
 
-      assert html =~ ~s(<FoRm method="POST">#{input}</FoRm>)
-      assert html =~ ~s(<form hx-delete="/todos">#{input}</form>)
+      [_, page_id] = Regex.run(~r/dataset\.pageId = "([^"]+)"/, html)
+      fields = input <> ~s(<input type="hidden" name="_nex_page_id" value="#{page_id}">)
+      assert html =~ ~s(<FoRm method="POST">#{fields}</FoRm>)
+      assert html =~ ~s(<form hx-delete="/todos">#{fields}</form>)
       assert html =~ ~s(<form method="get"></form>)
-      assert html =~ ~s(<FORM method="post" hx-post="/todos">#{input}#{input}</FORM>)
+      assert html =~ ~s(<FORM method="post" hx-post="/todos">#{fields}</FORM>)
     end
+  end
+
+  test "ordinary forms carry the same page ID as HTMX and headers take precedence" do
+    form = conn(:post, "/increment", %{"_nex_page_id" => "form-page"})
+    assert Page.page_id_from_request(form) == "form-page"
+    assert Page.page_id_from_request(put_req_header(form, "x-nex-page-id", "header")) == "header"
+  end
+
+  test "the internal page id is not part of the submitted business data" do
+    for htmx <- [true, false] do
+      conn = conn(:post, "/users/42/save", %{"_nex_page_id" => "page", "text" => "abc"})
+      conn = if htmx, do: put_req_header(conn, "hx-request", "true"), else: conn
+      result = conn |> put_req_header("x-csrf-token", build_csrf_token()) |> Nex.Handler.handle()
+      assert Jason.decode!(result.resp_body)["body"] == %{"text" => "abc"}
+    end
+  end
+
+  test "head/1 augments existing and default documents and replaces the title" do
+    for app <- ["PageTestApp", "WithoutDocument", MetadataApp] do
+      Nex.Config.configure(app_module: app)
+      assigns = %{title: "A & B", description: "X & Y"}
+      html = Nex.Handler.Layout.page(HeadPage, assigns, "body", fn -> "" end)
+      assert length(Regex.scan(~r/<title>/, html)) == 1
+      assert html =~ "<title>A &amp; B | Nex</title>"
+      assert html =~ ~s(<meta name="description" content="X &amp; Y")
+      refute html =~ "old"
+      assert html =~ ~s(href="/new")
+      if app == MetadataApp, do: assert(html =~ ~s(name="viewport"))
+      assert html =~ ~r/<head>.*description.*<\/head>/s
+    end
+
+    assert Nex.Handler.Layout.default_document("", "A < B") =~ "<title>A &lt; B</title>"
   end
 
   describe "GET page with mount redirect" do

@@ -6,6 +6,7 @@ Load the `nex-project` skill at `.agents/skills/nex-project/SKILL.md` before cha
 
 - Mounts, actions, and API handlers take `Nex.Req`. Read path and query parameters from `req.query` and body parameters from `req.body`.
 - Mounts return an assigns map or a `Nex.Response`. Actions and API handlers return a `Nex.Response` or rendered HEEx.
+- Write actions as ordinary public functions such as `def create(req)`. Use `defp` for helpers.
 - Use filesystem routes, HTMX, and explicit action URLs such as `/dashboard/create_project`.
 - Use `_app.ex` for shared app chrome and `_document.ex` for the HTML shell.
 - Keep runtime settings in `.env` and framework options in `Nex.Config.configure/1` or the `Nex.Supervisor` child spec.

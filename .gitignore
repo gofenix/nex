@@ -45,6 +45,7 @@ doc/
 .opencode/
 .trae/
 e2e/artifacts/
+/framework/tmp/
 examples/*/tmp/test_artifacts/
 examples/upload/priv/static/uploads/upload-*.png
 

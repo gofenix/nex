@@ -9,10 +9,10 @@ Every request entering a Nex application passes through these core components:
 1.  **Bandit (Web Server)**: High-performance underlying Web server receives raw TCP/HTTP requests.
 2.  **Nex.Router (Plug.Router)**: Parses basic paths, distinguishing between built-in endpoints (like hot reload) and business logic.
 3.  **Nex.Handler (Core Dispatcher)**:
-    *   **Context Preparation**: Initializes `Nex.Req`, clears the process dictionary.
+    *   **Context Preparation**: Prepares request state and runs middleware. Dispatch uses the rewritten method and path unless middleware halts.
     *   **Security Validation**: Automatically performs CSRF validation (for state-changing Page Actions).
     *   **Route Dispatch**: Dispatches to `Api` or `Pages` based on `RouteDiscovery` results.
-    *   **State Association**: Extracts `page_id` from Headers and associates it with `Nex.Store`.
+    *   **State Association**: Reads the page ID from the HTMX header or hidden `_nex_page_id` form field and associates it with `Nex.Store`.
     *   **Result Conversion**: An assigns map from `mount/1` enters the page rendering pipeline. `Nex.Handler.Responder` handles `Nex.Response` and rendered HEEx results from the supported entry points.
 
 ## 2. Compile-Time Magic: `use Nex`

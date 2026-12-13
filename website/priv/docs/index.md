@@ -2,7 +2,7 @@
 
 Below is the documentation index for the Nex framework. You can refer to the relevant sections as needed.
 
-The [Nex v0.5 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) defines the framework’s request, response, and routing rules.
+The [Nex v0.5.1 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) defines the framework’s request, response, and routing rules.
 
 ## 1️⃣ GETTING STARTED
 *   [What is Nex?](/docs/intro) - Framework positioning and core features.

@@ -3,8 +3,7 @@ defmodule Nex.Check do
 
   alias Nex.{Config, RouteDiscovery, Utils}
 
-  @verbs [:get, :post, :put, :patch, :delete]
-  @reserved_pages ~w(_app.ex _document.ex 404.ex 500.ex)
+  @verbs RouteDiscovery.api_methods()
   @interpolation ~r/\#(?<braces>\{(?:[^{}"']|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?&braces))*\})/s
   @hx_attribute ~r/
     (?<![\w:-])hx-(?<verb>get|post|put|patch|delete)\s*=\s*
@@ -33,12 +32,13 @@ defmodule Nex.Check do
     routes = %{pages: Enum.map(page_routes, & &1.entry), api: Enum.map(api_routes, & &1.entry)}
 
     issues =
-      (file_issues(pages, :pages) ++
-         file_issues(api, :api) ++
-         file_issues(components, :components) ++
-         duplicate_issues(page_routes) ++
-         duplicate_issues(api_routes) ++
-         hx_issues(Map.merge(pages, components), page_routes, api_routes))
+      (source_issues(src_path) ++
+         route_issues(page_routes, pages) ++
+         route_issues(api_routes, api) ++
+         file_issues(pages, :pages, page_routes) ++
+         file_issues(api, :api, api_routes) ++
+         file_issues(components, :components, []) ++
+         hx_issues(pages |> Map.merge(components) |> Map.merge(api), page_routes, api_routes))
       |> Enum.sort_by(&{&1.file, &1.line, &1.code, &1.message})
 
     %{ok: Enum.all?(issues, &(&1.severity != :error)), routes: routes, issues: issues}
@@ -66,15 +66,18 @@ defmodule Nex.Check do
 
     for route <- RouteDiscovery.discover_routes(src_path, type) do
       file = route.file_path
-      defs = definitions(Map.get(files, file))
       module = Enum.join([app, prefix | route.module_parts], ".")
+      defs = definitions(Map.get(files, file), module)
       segments = Enum.map_join(route.pattern, "/", &segment/1)
       base = %{file: file, module: module}
 
       entry =
         case type do
           :pages ->
-            Map.merge(base, %{path: "/" <> segments, actions: names(defs, &page_action?/1)})
+            Map.merge(base, %{
+              path: "/" <> segments,
+              actions: names(defs, &RouteDiscovery.action?/1)
+            })
 
           :api ->
             Map.merge(base, %{
@@ -100,29 +103,93 @@ defmodule Nex.Check do
     |> Enum.sort()
   end
 
-  defp duplicate_issues(routes) do
-    groups =
-      Enum.group_by(routes, fn route ->
-        Enum.map(route.pattern, fn
-          {:static, _} = segment -> segment
-          {type, _} -> type
-        end)
-      end)
-
-    for {_pattern, group} <- groups,
-        [first | duplicates] = Enum.sort_by(group, & &1.file_path),
-        route <- duplicates do
-      issue(
-        :duplicate_route,
-        route.file_path,
-        nil,
-        "Route #{route.entry.path} matches the same pattern as #{first.file_path}. Choose a distinct route."
-      )
-    end
+  defp source_issues(src) do
+    if Enum.any?(["pages", "api"], &File.dir?(Path.join(src, &1))),
+      do: [],
+      else: [issue(:missing_source, src, nil, "Expected a pages or api directory under #{src}.")]
   end
 
-  defp definitions({:ok, ast}) do
-    for {:defmodule, _, [_, [do: body]]} <- expressions(ast),
+  defp route_issues(routes, files) do
+    invalid =
+      for route <- routes,
+          {:ok, ast} <- [files[route.file_path]],
+          message <- validation_errors(route, ast) do
+        issue(:invalid_route, route.file_path, nil, message)
+      end
+
+    invalid ++ duplicate_issues(routes)
+  end
+
+  defp validation_errors(route, ast) do
+    names = route.param_names
+
+    modules =
+      for {:defmodule, _, [name, _]} <- expressions(ast),
+          do: String.trim_leading(Macro.to_string(name), "Elixir.")
+
+    checks = [
+      {Map.has_key?(route.entry, :actions) and reserved_path?(route.pattern),
+       "This page path is reserved by the framework."},
+      {route.entry.module not in modules, "Expected module #{route.entry.module}."},
+      {Enum.uniq(names) != names, "Route parameter names must be unique."},
+      {Enum.any?(names, &(&1 == "")), "Route parameters must have a name."},
+      {Enum.any?(Enum.drop(route.pattern, -1), fn {kind, _} ->
+         kind in [:catchall, :optional_catchall]
+       end), "A catch-all must be the final route segment."}
+    ]
+
+    for {true, message} <- checks, do: message
+  end
+
+  defp reserved_path?([{:static, prefix} | _]) when prefix in ["api", "ws", "static"], do: true
+
+  defp reserved_path?(static: "nex", static: suffix)
+       when suffix in ["live-reload", "live-reload-ws"], do: true
+
+  defp reserved_path?(_), do: false
+
+  defp duplicate_issues(routes) do
+    by_module = Enum.group_by(routes, & &1.entry.module)
+
+    conflicts =
+      for {name, [_, second | _]} <- by_module do
+        issue(:duplicate_module, second.file_path, nil, "Multiple routes map to #{name}.")
+      end
+
+    groups =
+      Enum.reduce(routes, %{}, fn route, groups ->
+        pattern =
+          Enum.map(route.pattern, fn
+            {:static, _} = segment -> segment
+            {:optional_catchall, _} -> :catchall
+            {type, _} -> type
+          end)
+
+        groups = Map.update(groups, pattern, [route], &[route | &1])
+
+        if match?({:optional_catchall, _}, List.last(route.pattern)),
+          do: Map.update(groups, Enum.drop(pattern, -1), [route], &[route | &1]),
+          else: groups
+      end)
+
+    duplicates =
+      for {_pattern, group} <- groups,
+          [first | duplicates] = Enum.sort_by(group, & &1.file_path),
+          route <- duplicates do
+        issue(
+          :duplicate_route,
+          route.file_path,
+          nil,
+          "Route #{route.entry.path} matches the same pattern as #{first.file_path}. Choose a distinct route."
+        )
+      end
+
+    conflicts ++ Enum.uniq(duplicates)
+  end
+
+  defp definitions({:ok, ast}, expected) do
+    for {:defmodule, _, [module, [do: body]]} <- expressions(ast),
+        is_nil(expected) or String.trim_leading(Macro.to_string(module), "Elixir.") == expected,
         {:def, meta, [head | body]} <- expressions(body),
         {name, _, args} = unguard(head),
         is_atom(name) do
@@ -130,7 +197,7 @@ defmodule Nex.Check do
     end
   end
 
-  defp definitions(_), do: []
+  defp definitions(_, _), do: []
   defp expressions({:__block__, _, expressions}), do: expressions
   defp expressions(expression), do: [expression]
   defp unguard({:when, _, [head | _]}), do: head
@@ -140,13 +207,14 @@ defmodule Nex.Check do
     length(args) >= 1 and Enum.count(args, &(not match?({:\\, _, _}, &1))) <= 1
   end
 
-  defp page_action?(name), do: name not in [:mount, :render]
   defp api_verb?(name), do: name in @verbs
 
-  defp file_issues(files, type) do
+  defp file_issues(files, type, routes) do
+    modules = Map.new(routes, &{&1.file_path, &1.entry.module})
+
     Enum.flat_map(files, fn
       {file, {:ok, ast} = parsed} when type != :components ->
-        defs = definitions(parsed)
+        defs = definitions(parsed, modules[file])
 
         contract_issues(type, file, defs) ++
           legacy_api_issues(ast, file) ++
@@ -165,7 +233,7 @@ defmodule Nex.Check do
   end
 
   defp contract_issues(:pages, file, defs) do
-    if Path.basename(file) in @reserved_pages do
+    if RouteDiscovery.reserved_file?(Path.basename(file)) do
       []
     else
       render =
@@ -174,8 +242,8 @@ defmodule Nex.Check do
           else: [issue(:missing_render, file, nil, "Define a public render/1 for this page.")]
 
       invalid_mounts =
-        for %{name: :mount, args: [arg], line: line} <- defs,
-            flat_map?(arg),
+        for %{name: :mount, args: args, line: line} <- defs,
+            not valid_request?(args),
             do:
               issue(
                 :invalid_mount_signature,
@@ -184,17 +252,32 @@ defmodule Nex.Check do
                 "Accept Nex.Req in mount/1 and read request parameters from req.query."
               )
 
-      render ++ invalid_mounts
+      invalid_actions =
+        for %{name: name, args: args, line: line} <- defs,
+            RouteDiscovery.action?(name) and accepts_one?(args) and not valid_request?(args),
+            do:
+              issue(
+                :invalid_action_signature,
+                file,
+                line,
+                "Accept a single Nex.Req in #{name}/1."
+              )
+
+      render ++ invalid_mounts ++ invalid_actions
     end
   end
 
   defp contract_issues(:api, file, defs) do
     for %{name: name, args: args, line: line} <- defs,
         api_verb?(name),
-        length(args) != 1 or match?([{:\\, _, _}], args) do
+        not valid_request?(args) do
       issue(:invalid_api_arity, file, line, "Define #{name}/1 with one Nex.Req argument.")
     end
   end
+
+  defp valid_request?([{:\\, _, _}]), do: false
+  defp valid_request?([arg]), do: not flat_map?(arg)
+  defp valid_request?(_), do: false
 
   defp flat_map?({:%{}, _, _}), do: true
   defp flat_map?({:=, _, args}), do: Enum.any?(args, &flat_map?/1)
@@ -238,7 +321,8 @@ defmodule Nex.Check do
   defp legacy_return_issues(type, file, defs) do
     for %{name: name, args: args, body: body, line: line} <- defs,
         accepts_one?(args),
-        (type == :pages and name != :render) or (type == :api and api_verb?(name)),
+        (type == :pages and (name == :mount or RouteDiscovery.action?(name))) or
+          (type == :api and api_verb?(name)),
         {value, return_line} <- legacy_returns(body, line) do
       issue(
         :legacy_return_value,
@@ -368,6 +452,7 @@ defmodule Nex.Check do
     do: String.upcase(method) in (match_entry(api, path, "Api")[:methods] || [])
 
   defp reachable?("get", ["static" | _], _pages, _api), do: true
+  defp reachable?(_, [prefix | _], _, _) when prefix in ["static", "ws"], do: false
   defp reachable?("get", path, pages, _api), do: match_entry(pages, path, "Pages") != nil
 
   defp reachable?(_method, [action], pages, _api) do
@@ -379,7 +464,7 @@ defmodule Nex.Check do
     action in (match_entry(pages, path, "Pages")[:actions] || [])
   end
 
-  defp reachable?(_method, [], _pages, _api), do: false
+  defp reachable?(method, [], pages, api), do: reachable?(method, ["index"], pages, api)
 
   defp match_entry(routes, path, prefix) do
     with {:ok, name, _} <- RouteDiscovery.match_route(routes, path, "", prefix),

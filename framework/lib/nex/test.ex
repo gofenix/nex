@@ -1,6 +1,6 @@
 defmodule Nex.Test do
   @moduledoc """
-  Runs requests through `Nex.Handler` using your application's Nex configuration.
+  Runs requests through `Nex.Router` using your application's Nex configuration.
 
   Use `use Nex.Test` in an ExUnit case to import the helpers and clear request
   state during setup. You can also import the helpers directly.
@@ -58,6 +58,12 @@ defmodule Nex.Test do
   @doc "Sends a GET request."
   def get(path, opts \\ []), do: request(:get, path, nil, opts, false)
 
+  @doc "Sends a HEAD request."
+  def head(path, opts \\ []), do: request(:head, path, nil, opts, false)
+
+  @doc "Sends an OPTIONS request."
+  def options(path, opts \\ []), do: request(:options, path, nil, opts, false)
+
   @doc "Sends an HTMX GET request."
   def hx_get(path, opts \\ []), do: request(:get, path, nil, opts, true)
 
@@ -79,7 +85,7 @@ defmodule Nex.Test do
     clear_request_state()
 
     try do
-      conn = Plug.Test.conn(method, path, body) |> fetch_query_params()
+      conn = Plug.Test.conn(method, path, body)
       conn = carry_forward(conn, opts[:from])
       conn = if htmx?, do: put_req_header(conn, "hx-request", "true"), else: conn
 
@@ -91,7 +97,7 @@ defmodule Nex.Test do
       conn
       |> put_cookies(Keyword.get(opts, :cookies, %{}))
       |> put_csrf(opts)
-      |> Nex.Handler.handle()
+      |> Nex.Router.call(Nex.Router.init([]))
     after
       clear_request_state()
     end
@@ -127,7 +133,9 @@ defmodule Nex.Test do
   end
 
   defp put_csrf(conn, opts) do
-    default = conn.method != "GET" and not match?(["api" | _], conn.path_info)
+    default =
+      conn.method in ["POST", "PUT", "PATCH", "DELETE"] and
+        not match?(["api" | _], conn.path_info)
 
     case Keyword.get(opts, :csrf, default) do
       false -> conn

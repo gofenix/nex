@@ -34,11 +34,11 @@ end
 
 ## 3. Catch-All Routes `[...path]`
 
-If you need to capture all remaining path segments, use the `[...name]` syntax.
+Both catch-all forms must be the final route segment. `[...path]` requires one or more segments. `[[...path]]` accepts zero or more.
 
 *   `src/pages/docs/[...path].ex` -> `/docs/intro/getting-started` (params: `path=["intro", "getting-started"]`)
 
-Use `[[...path]].ex` for an optional catch-all. Read captured segments from `req.query["path"]`.
+Use `src/pages/docs/[[...path]].ex` to serve `/docs` as well. Read captured segments from `req.query["path"]`.
 
 ## 4. Parameter Priority
 
@@ -46,6 +46,8 @@ Nex merges these values into `req.query` in priority order. Submitted values sta
 
 1.  **Path Parameters**: e.g., `id` in `/users/[id]`.
 2.  **Query Parameters**: e.g., `q` in `/search?q=nex`.
+
+Path segments are decoded once, so `%252F` becomes `%2F`. Repeated top-level query keys preserve order, so `?tag=a&tag=b` gives `req.query["tag"] == ["a", "b"]`.
 
 ## 5. Route Matching Rules
 
@@ -58,6 +60,8 @@ When a URL matches multiple possible route files, Nex sorts them by priority:
 
 Example: Visiting `/users/new`
 *   If `src/pages/users/new.ex` exists, it will take priority over `src/pages/users/[id].ex`.
+
+Dispatch uses the method and path segments returned by middleware unless it halts the request. HEAD uses GET without a response body. OPTIONS on a matched route defaults to 204 with an `Allow` header. APIs can override these defaults with `head/1` and `options/1`. Unsupported HTTP methods return 405.
 
 ## 6. Page Action Paths
 
