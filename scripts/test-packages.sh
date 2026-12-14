@@ -41,15 +41,6 @@ pack framework framework
 pack nex_base nex_base
 (cd nex_new && mix archive.build && mix archive.install --force ./nex_new-*.ez)
 
-if [[ $(cat "$root/installer/VERSION") == 0.5.1 ]]; then
-  if (cd "$root" && mix nex.new unsupported --path "$tmp") > "$tmp/guard.log" 2>&1; then
-    echo 'Expected this development archive to reject the incompatible Hex version.' >&2
-    exit 1
-  fi
-  grep -F -- '--local PATH' "$tmp/guard.log"
-  test ! -e "$tmp/unsupported"
-fi
-
 for starter in basic saas; do
   app="package_$starter"
   mix nex.new "$app" --starter "$starter" --local "$PWD"

@@ -16,8 +16,8 @@ defmodule <%= @module_name %>.MixProject do
     checkout = System.get_env("NEX_CHECKOUT", <%= inspect(@local) %>)
 <% end %>
     [
-      <%= if @local do %>{:nex_core, path: Path.join(checkout, "framework")}<% else %>{:nex_core, "~> <%= @version %>"}<% end %><%= if @saas? do %>,
-      <%= if @local do %>{:nex_base, path: Path.join(checkout, "nex_base")}<% else %>{:nex_base, "~> <%= @version %>"}<% end %>,
+      <%= if @local do %>{:nex_core, path: Path.join(checkout, "framework")}<% else %>{:nex_core, git: "https://github.com/gofenix/nex.git", branch: "main", sparse: "framework"}<% end %><%= if @saas? do %>,
+      <%= if @local do %>{:nex_base, path: Path.join(checkout, "nex_base")}<% else %>{:nex_base, git: "https://github.com/gofenix/nex.git", branch: "main", sparse: "nex_base"}<% end %>,
       {:ecto_sqlite3, "~> 0.17"},
       {:pbkdf2_elixir, "~> 2.3"}<% end %>
     ]

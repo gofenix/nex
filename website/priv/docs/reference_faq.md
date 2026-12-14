@@ -2,7 +2,7 @@
 
 ## Why is Nex.Page unavailable?
 
-The LiveView examples use the framework in the source checkout. Check the `nex_core` dependency in `mix.exs`. Start with the [checkout instructions](/docs/getting_started) if your published package lacks this module.
+The older Hex 0.5.1 framework uses HTMX. Check the `nex_core` dependency in `mix.exs`. For a new project, follow the [Git installation instructions](/docs/getting_started). For an existing project, review the [migration guide](/docs/release_notes).
 
 ## Why is my new page missing?
 

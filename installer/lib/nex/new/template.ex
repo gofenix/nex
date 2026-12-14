@@ -103,7 +103,6 @@ defmodule Nex.New.Template do
       Map.merge(assigns, %{
         saas?: starter == :saas,
         local: assigns[:local],
-        version: Legacy.nex_core_version(),
         database_url: "sqlite://db/#{assigns.app_name}_dev.db"
       })
 

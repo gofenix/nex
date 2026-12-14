@@ -2,6 +2,10 @@ defmodule Mix.Tasks.Nex.New do
   @moduledoc """
   Creates a new Nex project.
 
+  Install the generator from Git with:
+
+      mix archive.install git https://github.com/gofenix/nex.git branch main --sparse installer
+
   ## Usage
 
       mix nex.new my_app                 # default: basic starter
@@ -16,7 +20,9 @@ defmodule Mix.Tasks.Nex.New do
                           basic = minimal scaffold for learning Nex
                           saas  = auth + database + dashboard starter
 
-  From the repository root, run `bash scripts/install_dev.sh my_app --path ..`.
+  Nex dependencies use the main branch on GitHub. Commit the generated
+  `mix.lock` to keep builds reproducible. Use `--local /path/to/nex`
+  to work against a local checkout instead.
   """
 
   use Mix.Task

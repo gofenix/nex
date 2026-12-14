@@ -1,9 +1,9 @@
 # Handle a click with LiveView
 
-In the [counter project](/examples/counter), replace `src/pages/index.ex` with this example. In other projects, change `Counter` to your application module.
+Open `src/pages/hello.ex` from [your first page](/docs/tutorial_01_first_page). Here is the same page with a shorter event handler.
 
 ```elixir
-defmodule Counter.Pages.Index do
+defmodule MyApp.Pages.Hello do
   use Nex.Page
 
   def mount(), do: %{count: 0}
@@ -18,7 +18,7 @@ defmodule Counter.Pages.Index do
 end
 ```
 
-Open `/` in two tabs. Click twice in one tab. Its button should show **Count: 2** and the other should still show **Count: 0**.
+Open `/hello` in two tabs. Click twice in one tab. Its button should show **Count: 2** and the other should still show **Count: 0**.
 
 The literal `phx-click="increment"` registers the event. Nex passes the current state to `increment/1`. Its result replaces the count, and LiveView updates the button. Reloading starts a fresh counter.
 

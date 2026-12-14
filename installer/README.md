@@ -2,31 +2,32 @@
 
 Generate a Nex application with file-based routing and a local development server.
 
-## Create a project from source
+## Create a project
 
-Install Git and Elixir 1.18 or later. Run `mix local.hex` and `mix local.rebar` if you do not have Hex and Rebar yet. On Linux, only automatic reload requires `inotify-tools` (`sudo apt install inotify-tools` on Ubuntu or Debian).
+Install Git and Elixir 1.18 or later. Run `mix local.hex` and `mix local.rebar` if you need Hex and Rebar.
 
 ```sh
-git clone https://github.com/gofenix/nex.git
-cd nex
-bash scripts/install_dev.sh my_app --path ..
-cd ../my_app
+mix archive.install git https://github.com/gofenix/nex.git branch main --sparse installer
+mix nex.new my_app
+cd my_app
 mix nex.dev
 ```
 
-Open [localhost:4000](http://localhost:4000) and click **Increment** to update the LiveView counter. To start with accounts and a database, run `bash scripts/install_dev.sh my_app --path .. --starter saas` instead of the basic generation command.
+Open [localhost:4000](http://localhost:4000) and try **Increment** and **Reset**. To start with accounts and a database, choose `mix nex.new my_app --starter saas` when generating the project.
 
-The script builds the generator in a temporary directory, preserves installed Mix archives and runs `mix deps.get`. The output directory is relative to your working directory. The project references the Nex checkout by relative path. If you move the checkout, set `NEX_CHECKOUT` to its absolute path before running Mix.
+The generator runs `mix deps.get`. It fetches `nex_core` from the repository's `framework` directory and, for SaaS, `nex_base` from its own directory. Both follow `main`. Third-party dependencies come from Hex. Commit the generated `mix.lock` to pin the revisions used by your app.
 
-To build a Docker image, use BuildKit from the generated project and pass the checkout as a named context. Adjust the path if you renamed the checkout.
+Installing the archive again updates the generator for future projects. To update an existing app, run `mix deps.update nex_core` or, for SaaS, `mix deps.update nex_core nex_base`. Review the lockfile and run your tests before committing. The older Hex 0.5.1 generator uses HTMX.
+
+## Contributor options
+
+Use `--path DIR` to choose the project's parent directory. To test local framework changes, use `mix nex.new my_app --local /path/to/nex`. The app references the checkout by relative path. If you move it, set `NEX_CHECKOUT` to the new absolute path.
+
+For a default Git project, build a Docker image with `docker build -t my_app .`. For a local checkout, pass its path to BuildKit from the generated application directory.
 
 ```sh
 docker build --build-context nex_source=../nex -t my_app .
 ```
-
-## Published generator
-
-The published Hex 0.5.1 generator produces HTMX projects. Use the checkout instructions above for LiveView. If you install this development archive yourself, run `mix nex.new my_app --local /path/to/nex` to select the matching framework.
 
 ## What's Included
 

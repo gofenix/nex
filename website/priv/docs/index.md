@@ -1,6 +1,6 @@
 # All guides
 
-These guides follow the source checkout. See [installation](/docs/getting_started) for the separate Hex workflow.
+Follow [installation](/docs/getting_started) to create a LiveView app with the Git generator.
 
 
 ## Getting Started

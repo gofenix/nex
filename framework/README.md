@@ -2,19 +2,26 @@
 
 Nex maps files to Elixir page and API modules. The core package provides route discovery, request handling, a Phoenix LiveView endpoint, static generation and Mix tasks.
 
-**Source preview.** The LiveView API described here is available on [main](https://github.com/gofenix/nex). Hex 0.5.1 uses HTMX. See the [migration guide](https://github.com/gofenix/nex/blob/main/website/priv/docs/release_notes.md) for the changes.
-
 ## Try a page
 
-Run these commands from the Nex repository root with Elixir 1.18 or later.
+With Git and Elixir 1.18 or later, install the generator and start an application. On a fresh Mix installation run `mix local.hex` and `mix local.rebar` first.
 
 ```sh
-cd examples/counter
-mix deps.get
+mix archive.install git https://github.com/gofenix/nex.git branch main --sparse installer
+mix nex.new my_app
+cd my_app
 mix nex.dev
 ```
 
-Visit [localhost:4000](http://localhost:4000). In [the page module](https://github.com/gofenix/nex/blob/main/examples/counter/src/pages/index.ex), `mount()` initializes the count and `render()` defines the markup. A literal `phx-click="increment"` registers the event. Its handler returns a map of changed fields.
+The generator adds this dependency to `mix.exs`.
+
+```elixir
+{:nex_core, git: "https://github.com/gofenix/nex.git", branch: "main", sparse: "framework"}
+```
+
+Commit `mix.lock` to pin the Git revision and third-party packages fetched from Hex. Hex 0.5.1 uses HTMX. For existing apps, see the [migration guide](https://github.com/gofenix/nex/blob/main/website/priv/docs/release_notes.md).
+
+Visit [localhost:4000](http://localhost:4000). Click **Increment** and **Reset**. In `src/pages/index.ex`, `mount()` initializes the count and `render()` defines the markup. A literal `phx-click="increment"` registers the event. Its handler returns a map of changed fields.
 
 ```elixir
 def increment(state), do: %{count: state.count + 1}
@@ -27,7 +34,7 @@ For form submissions use `phx-submit` and a function such as `save(params, state
 Save this as `src/api/greetings/[name].ex` in the same app. Open [the greeting endpoint](http://localhost:4000/api/greetings/Ada).
 
 ```elixir
-defmodule Counter.Api.Greetings.Name do
+defmodule MyApp.Api.Greetings.Name do
   use Nex
 
   def get(req), do: Nex.json(%{hello: req.query["name"]})

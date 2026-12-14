@@ -5,8 +5,9 @@ A [Nex](https://github.com/gofenix/nex) starter with <%= if @saas?, do: "session
 Run `mix deps.get` if you just cloned this project. Start the server with `mix nex.dev` and open http://localhost:4000.
 
 <%= if @local do %>This project uses the Nex checkout at `<%= @local %>` relative to this directory. Keep that checkout in place or set `NEX_CHECKOUT` to its absolute path. Use Docker BuildKit with the named source context shown below.
-
-<% end %>Run `mix nex.check` to validate routes and `mix test` to run the starter tests.
+<% else %>Nex dependencies come from the `main` branch of [gofenix/nex](https://github.com/gofenix/nex). Commit `mix.lock` to keep the same revisions across development, CI and Docker builds. To upgrade, run `mix deps.update nex_core<%= if @saas?, do: " nex_base" %>` and review the lockfile changes.
+<% end %>
+Run `mix nex.check` to validate routes and `mix test` to run the starter tests.
 
 ## Project structure
 

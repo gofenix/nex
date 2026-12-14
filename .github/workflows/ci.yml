@@ -121,5 +121,7 @@ jobs:
           mix local.hex --force
           mix local.rebar --force
           ./scripts/test-packages.sh
+      - name: Install from Git and run both starters
+        run: ./scripts/test-git-install.sh
       - name: Smoke-test the generated Docker image
         run: ./scripts/test-docker.sh

@@ -38,6 +38,26 @@ defmodule NexWebsite.WebsiteTest do
     get("/features") |> assert_html("phx-change") |> assert_html("phx-submit")
   end
 
+  test "installation guides use the Git generator and the generated starter" do
+    install =
+      "mix archive.install git https://github.com/gofenix/nex.git branch main --sparse installer"
+
+    for path <- ["/getting_started", "/docs/getting_started", "/docs/cli"] do
+      conn = get(path) |> assert_status(200)
+      assert_html(conn, install <> "\nmix nex.new my_app\ncd my_app")
+      assert_html(conn, "mix nex.dev")
+      assert_html(conn, "mix.lock")
+      refute conn.resp_body =~ "mix archive.install hex nex_new"
+    end
+
+    get("/getting_started")
+    |> assert_html("Increment")
+    |> assert_html("Reset")
+    |> assert_html("MyApp.Pages.Hello")
+
+    get("/docs/cli") |> assert_html("--starter saas") |> assert_html("--local")
+  end
+
   test "the home page links to all six lessons in order and a separate showcase" do
     conn = get("/") |> assert_status(200) |> assert_html("Learn Nex by building")
     root = "https://github.com/gofenix/nex/tree/main/"

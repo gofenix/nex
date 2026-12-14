@@ -4,25 +4,27 @@
 
 [Start here](#run-the-counter) · [Examples](examples/) · [Guides](website/priv/docs/) · [Framework contract](NEX_CONTRACT.md) · [Changelog](CHANGELOG.md)
 
-> **Which version should I use?** This README follows `main`. The published `nex_new` and `nex_core` 0.5.1 packages use HTMX and lack `Nex.Page`. Use the checkout below for LiveView. Existing users can follow the [migration guide](website/priv/docs/release_notes.md).
-
 ## Run the counter
 
 Install Git and Elixir 1.18 or later. On a fresh Mix installation, run `mix local.hex` and `mix local.rebar` first. On Linux, only automatic reload requires `inotify-tools` (`sudo apt install inotify-tools` on Ubuntu or Debian).
 
 ```sh
-git clone https://github.com/gofenix/nex.git
-cd nex/examples/counter
-mix deps.get
+mix archive.install git https://github.com/gofenix/nex.git branch main --sparse installer
+mix nex.new my_app
+cd my_app
 mix nex.dev
 ```
 
-Open [localhost:4000](http://localhost:4000) in two tabs. Click **+** in one. Each tab has its own count, and reloading starts it at zero.
+Open [localhost:4000](http://localhost:4000). Click **Increment** twice to reach 2, then **Reset** to return to 0. Each browser tab has its own count.
 
-To build a second page, save this as `src/pages/clicks.ex` in the running counter project. Visit [/clicks](http://localhost:4000/clicks).
+The generator fetches Nex from Git and third-party dependencies from Hex. Commit `mix.lock` to keep the same revisions across machines. The older Hex 0.5.1 generator uses HTMX. See the [migration guide](website/priv/docs/release_notes.md) if you already have an app.
+
+## Add a page
+
+Save this as `src/pages/clicks.ex` in `my_app`. Visit [/clicks](http://localhost:4000/clicks).
 
 ```elixir
-defmodule Counter.Pages.Clicks do
+defmodule MyApp.Pages.Clicks do
   use Nex.Page
 
   def mount(), do: %{title: "Clicks", count: 0}
@@ -39,17 +41,7 @@ end
 
 The button names the event. Its handler returns the fields that changed. Nex merges them into the current page state, so `title` stays intact. The [full counter](examples/counter/src/pages/index.ex) uses the same pattern for both buttons.
 
-## Start your own app
-
-Stop the example server and run the following from the **repository root**. This creates a sibling directory called `my_app` and uses the framework in your checkout. Keep both directories together.
-
-```sh
-bash scripts/install_dev.sh my_app --path ..
-cd ../my_app
-mix nex.dev
-```
-
-Open [localhost:4000](http://localhost:4000) and click **Increment** or **Reset**. For accounts, a project dashboard and a local SQLite database, add `--starter saas` to the first command. See the [installer guide](installer/) for dependency and deployment options. Generated apps include a project guide for coding assistants at `.agents/skills/nex-project/SKILL.md`.
+For accounts, a project dashboard and a local SQLite database, start a separate project with `mix nex.new workspace --starter saas`. See the [installer guide](installer/) for options. Generated apps include a guide for coding assistants at `.agents/skills/nex-project/SKILL.md`.
 
 ## Choose a route
 

@@ -6,7 +6,7 @@ defmodule NexWebsite.Pages.GettingStarted do
 
     %{
       title: "Getting started with Nex",
-      hello: String.replace(code, "MyApp.Pages.", "Counter.Pages.")
+      hello: code
     }
   end
 
@@ -16,30 +16,32 @@ defmodule NexWebsite.Pages.GettingStarted do
       <article class="docs-prose docs-start">
         <h1>Build your first LiveView page</h1>
         <p>
-          Run a counter, then add a page of your own. Use the source checkout for
-          <code>Nex.Page</code>. The stable Hex packages have a
-          <a href="/docs/getting_started">separate installation path</a>.
+          Create an Elixir app, try its counter and add your own page.
+          See <a href="/docs/getting_started">installation</a> for prerequisites,
+          dependency updates and the SaaS starter.
         </p>
         <ol class="docs-steps">
           <li>
-            <h2>Get the example</h2>
-            <p>Install Git and Elixir 1.18 or later with Mix. In a terminal, run</p>
-            <pre><code>git clone https://github.com/gofenix/nex.git
-    cd nex/examples/counter
-    mix deps.get</code></pre>
-            <p>The counter uses the local framework in this checkout. You can skip the generator.</p>
+            <h2>Create a project</h2>
+            <p>Install Git and Elixir 1.18 or later. On a fresh Mix installation, run
+              <code>mix local.hex</code> and <code>mix local.rebar</code> first.</p>
+            <pre><code>mix archive.install git https://github.com/gofenix/nex.git branch main --sparse installer
+    mix nex.new my_app
+    cd my_app</code></pre>
+            <p>Nex comes from Git and third-party dependencies come from Hex.
+              Commit <code>mix.lock</code> to pin the revisions.</p>
           </li>
           <li>
             <h2>Run the counter</h2>
             <pre><code>mix nex.dev</code></pre>
             <p>
-              Open <a href="http://localhost:4000">localhost:4000</a>. Click <strong>+</strong>
-              twice to reach 2. Reload to reset the count. Each tab has its own LiveView state.
+              Open <a href="http://localhost:4000">localhost:4000</a>. Click <strong>Increment</strong>
+              twice to reach 2. Click <strong>Reset</strong> to return to 0. Each tab has its own LiveView state.
             </p>
           </li>
           <li>
             <h2>Add a page</h2>
-            <p>Leave the server running. Create <code>src/pages/hello.ex</code> in the counter project.</p>
+            <p>Leave the server running. Create <code>src/pages/hello.ex</code> in <code>my_app</code>.</p>
             <pre><code>{@hello}</code></pre>
             <p>
               Visit <a href="http://localhost:4000/hello">localhost:4000/hello</a>.

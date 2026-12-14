@@ -4,11 +4,13 @@ NexBase is Nex's companion database package. It provides a fluent query builder 
 
 ## 1. Installation
 
-For the source checkout, add the following dependency to your project's `mix.exs`. Adjust the path to your checkout.
+The SaaS starter includes NexBase. For other apps, add this dependency to `mix.exs`.
 
 ```elixir
-{:nex_base, path: "../nex/nex_base"}
+{:nex_base, git: "https://github.com/gofenix/nex.git", branch: "main", sparse: "nex_base"}
 ```
+
+Run `mix deps.get` and commit `mix.lock` to pin the Git revision and third-party Hex packages.
 
 ## 2. Application Startup
 

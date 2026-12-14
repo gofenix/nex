@@ -37,7 +37,10 @@ defmodule Mix.Tasks.Nex.NewTest do
     assert page =~ ~s(phx-click="reset")
 
     mix_exs = File.read!(Path.join(project_path, "mix.exs"))
-    assert mix_exs =~ ~s|{:nex_core, path: Path.join(checkout, "framework")}|
+
+    assert mix_exs =~
+             ~s|{:nex_core, git: "https://github.com/gofenix/nex.git", branch: "main", sparse: "framework"}|
+
     refute mix_exs =~ "{:nex_base,"
 
     doc = File.read!(Path.join(project_path, "src/pages/_document.ex"))
@@ -113,8 +116,13 @@ defmodule Mix.Tasks.Nex.NewTest do
     ])
 
     mix_exs = File.read!(Path.join(project_path, "mix.exs"))
-    assert mix_exs =~ ~s|{:nex_core, path: Path.join(checkout, "framework")}|
-    assert mix_exs =~ ~s|{:nex_base, path: Path.join(checkout, "nex_base")}|
+
+    assert mix_exs =~
+             ~s|{:nex_core, git: "https://github.com/gofenix/nex.git", branch: "main", sparse: "framework"}|
+
+    assert mix_exs =~
+             ~s|{:nex_base, git: "https://github.com/gofenix/nex.git", branch: "main", sparse: "nex_base"}|
+
     assert mix_exs =~ "{:ecto_sqlite3,"
     assert mix_exs =~ "{:pbkdf2_elixir,"
 
@@ -166,23 +174,32 @@ defmodule Mix.Tasks.Nex.NewTest do
     assert env_example =~ "DATABASE_URL=sqlite://db/saas_app_dev.db"
   end
 
-  test "Hex templates retain matching versions without local source" do
-    files =
-      Map.new(Nex.New.Template.project_files(%{app_name: "demo", module_name: "Demo"}, :saas))
-
-    for dep <- [:nex_core, :nex_base] do
-      assert files["mix.exs"] =~ ~s({:#{dep}, "~> #{Mix.Project.config()[:version]}"})
+  test "Git projects build from their own directory and keep the lockfile", %{tmp_dir: dir} do
+    for starter <- ["basic", "saas"] do
+      project = generate_project(dir, "demo_#{starter}", ["--starter", starter])
+      read = fn file -> File.read!(Path.join(project, file)) end
+      refute read.("mix.exs") =~ "NEX_CHECKOUT"
+      refute read.(".gitignore") =~ "mix.lock"
+      refute read.(".dockerignore") =~ "mix.lock"
+      assert read.("Dockerfile") =~ "COPY mix.exs mix.lock* ./"
+      assert read.("Dockerfile") =~ "build-base git"
+      refute read.("Dockerfile") =~ "nex_source"
+      refute read.("README.md") =~ "--build-context"
+      assert read.("README.md") =~ "Commit `mix.lock`"
+      assert read.("README.md") =~ "docker build -t demo_#{starter} ."
     end
-
-    refute files["Dockerfile"] =~ "nex_source"
-    refute files["README.md"] =~ "--build-context"
   end
 
   test "checkout paths stay relative and support Docker builds", %{tmp_dir: dir} do
     root = Path.expand("../../../..", __DIR__)
     project = generate_project(dir, "demo", ["--local", root, "--starter", "saas"])
     relative = Path.relative_to(root, File.cd!(project, &File.cwd!/0), force: true)
-    assert File.read!(Path.join(project, "mix.exs")) =~ inspect(relative)
+    mix_exs = File.read!(Path.join(project, "mix.exs"))
+    assert mix_exs =~ inspect(relative)
+    assert mix_exs =~ ~s|{:nex_core, path: Path.join(checkout, "framework")}|
+    assert mix_exs =~ ~s|{:nex_base, path: Path.join(checkout, "nex_base")}|
+    refute mix_exs =~ "git:"
+
     assert File.read!(Path.join(project, "Dockerfile")) =~ "COPY --from=nex_source /nex_base/lib"
 
     assert File.read!(Path.join(project, "README.md")) =~

@@ -1,11 +1,11 @@
 # Your first page
 
-Use the project you started in [Installation](/docs/getting_started). These examples use `Counter`, the module for the [counter example](/docs/getting_started#counter-example). If you generated `my_app`, replace `Counter` with `MyApp` in each example.
+Use the basic `my_app` project you created during [installation](/docs/getting_started). If you used a different project name, replace `MyApp` with its module name throughout these tutorials.
 
 Create `src/pages/hello.ex` in your running project. Nex uses the filename to serve the page at `/hello`.
 
 ```elixir
-defmodule Counter.Pages.Hello do
+defmodule MyApp.Pages.Hello do
   use Nex.Page
 
   def mount(), do: %{count: 0}
@@ -40,7 +40,7 @@ Open the same URL in another tab. The second count starts at zero. A full reload
 For an ordinary HTML response, create `src/pages/about.ex` in the same project.
 
 ```elixir
-defmodule Counter.Pages.About do
+defmodule MyApp.Pages.About do
   use Nex
 
   def mount(_req), do: %{title: "About"}

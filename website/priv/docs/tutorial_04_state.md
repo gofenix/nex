@@ -7,10 +7,10 @@ The [Todos](/examples/todos) and [Notes](/examples/notes) online demos both keep
 ## Inspect a patch
 
 ```elixir
-state = Counter.Pages.Tasks.mount()
-patch = Counter.Pages.Tasks.add_todo(%{"title" => "Read"}, state)
+state = MyApp.Pages.Tasks.mount()
+patch = MyApp.Pages.Tasks.add_todo(%{"title" => "Read"}, state)
 state = Map.merge(state, patch)
-Map.merge(state, Counter.Pages.Tasks.preview(%{"title" => "Write"}, state))
+Map.merge(state, MyApp.Pages.Tasks.preview(%{"title" => "Write"}, state))
 # %{todos: ["Read"], draft: "Write"}
 ```
 

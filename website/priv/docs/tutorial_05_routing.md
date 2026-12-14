@@ -18,10 +18,10 @@ When you need to capture parameters in a URL, use the square bracket syntax for 
 *   `src/pages/users/[id].ex` -> `/users/123` (params: `id="123"`)
 *   `src/pages/posts/[slug].ex` -> `/posts/hello-nex` (params: `slug="hello-nex"`)
 
-Create `src/pages/users/[id].ex` in the counter project. Open `/users/123` to see the selected ID.
+Create `src/pages/users/[id].ex` in `my_app`. Open `/users/123` to see the selected ID.
 
 ```elixir
-defmodule Counter.Pages.Users.Id do
+defmodule MyApp.Pages.Users.Id do
   use Nex.Page
 
   def mount(req), do: %{id: req.query["id"]}

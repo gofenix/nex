@@ -15,7 +15,8 @@ These changes are available in source only. Hex packages at version 0.5.1 do not
 
 ### Other changes
 
-- Add a checkout-based starter workflow, package guides and CI checks for repository documentation.
+- Install the generator from Git and fetch Nex dependencies from `main` by default. Use `--local` for a contributor checkout. Commit the generated application's `mix.lock` to pin revisions.
+- Add package guides and CI checks for repository documentation.
 - Include the MIT license and README-based ExDoc landing pages in the framework and installer packages.
 - Add opt-in Mnesia replication for page and session state with a majority of replicas required for reads and writes.
 - Check handler signatures, guards, aliases, and render patterns across function clauses.

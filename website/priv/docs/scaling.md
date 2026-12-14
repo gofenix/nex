@@ -11,7 +11,7 @@ A running LiveView belongs to one process on one node. A new connection can land
 
 ## Choose a session strategy
 
-For connected BEAM nodes, a [single state owner](/docs/core_state_guide) can serve the other nodes. The owner is a single point of failure. The checkout also provides [replicated state](/docs/replicated_state) for a provisioned Mnesia cluster with at least three durable replicas. Loss of a majority blocks access.
+For connected BEAM nodes, a [single state owner](/docs/core_state_guide) can serve the other nodes. The owner is a single point of failure. Nex also provides [replicated state](/docs/replicated_state) for a provisioned Mnesia cluster with at least three durable replicas. Loss of a majority blocks access.
 
 ## Test a rollout
 

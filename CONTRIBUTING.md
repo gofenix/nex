@@ -24,6 +24,7 @@ Run the relevant checks from the repository root. For the installer, run `mix de
 | Example apps and shared interaction behavior | `bash scripts/test-examples.sh` |
 | Dashboard and SaaS templates | `(cd installer && mix run sync_dashboard.exs --check)` |
 | Generator and starter apps | `(cd installer && mix test --include e2e_server)` |
+| Git installation and both starters against a local snapshot | `bash scripts/test-git-install.sh` |
 | Local Hex archives and standalone releases | `bash scripts/test-packages.sh` |
 
 ## Open a pull request

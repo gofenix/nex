@@ -1,9 +1,9 @@
 # Preview and submit a task
 
-Create `src/pages/tasks.ex` in the counter project. Open `/tasks` and type a title to preview it. Press Add to prepend it to the list.
+Create `src/pages/tasks.ex` in `my_app`. Open `/tasks` and type a title to preview it. Press Add to prepend it to the list.
 
 ```elixir
-defmodule Counter.Pages.Tasks do
+defmodule MyApp.Pages.Tasks do
   use Nex.Page
 
   def mount(), do: %{todos: [], draft: ""}

@@ -4,7 +4,13 @@ Build PostgreSQL and SQLite queries with Elixir pipelines. NexBase uses Ecto SQL
 
 ## Install
 
-Add `{:nex_base, "~> 0.5.1"}` to your Mix dependencies and run `mix deps.get`. The package includes Postgrex. For SQLite, also add `{:ecto_sqlite3, "~> 0.17"}`.
+The Nex SaaS starter already includes NexBase. In other projects, add this entry to `deps/0` in `mix.exs`.
+
+```elixir
+{:nex_base, git: "https://github.com/gofenix/nex.git", branch: "main", sparse: "nex_base"}
+```
+
+Postgrex is included. For SQLite, also add `{:ecto_sqlite3, "~> 0.17"}`. Run `mix deps.get` and commit `mix.lock` to pin the Git revision and third-party dependencies from Hex.
 
 ## Try SQLite in memory
 

@@ -76,23 +76,28 @@ for i in "${!dirs[@]}"; do
     )
 done
 
-# Compile from the archive and exercise the actual compile-time version binding.
+# Verify that both templates in the archive resolve to the intended Git sources.
 (
     cd "$tmp/nex_new"
     unset HEX_API_KEY
     HEX_HOME="$tmp/hex" HEX_OFFLINE=1 MIX_ENV=prod mix run --no-start -e '
-        [version] = System.argv()
-        ^version = Nex.New.Legacy.nex_core_version()
         for starter <- [:basic, :saas] do
-          files = Nex.New.Template.project_files(%{app_name: "demo", module_name: "Demo"}, starter)
-          project = Map.fetch!(Map.new(files), "mix.exs")
-          deps = if starter == :saas, do: [:nex_core, :nex_base], else: [:nex_core]
-          for dep <- deps do
-            unless String.contains?(project, "{:#{dep}, \"~> #{version}\"}"),
-              do: Mix.raise("Unexpected #{dep} requirement in #{starter}")
-          end
+          name = Atom.to_string(starter)
+          files = Nex.New.Template.project_files(%{app_name: name, module_name: Macro.camelize(name)}, starter)
+          File.mkdir!(name)
+          File.write!(Path.join(name, "mix.exs"), Map.fetch!(Map.new(files), "mix.exs"))
+          Mix.Project.in_project(starter, name, fn _ ->
+            deps = Mix.Project.config()[:deps]
+            for {dep, path} <- [nex_core: "framework", nex_base: "nex_base"],
+                dep == :nex_core or starter == :saas do
+              opts = Keyword.fetch!(deps, dep)
+              unless opts[:git] == "https://github.com/gofenix/nex.git" and
+                       opts[:branch] == "main" and opts[:sparse] == path,
+                do: Mix.raise("Unexpected #{dep} source in #{starter}")
+            end
+          end)
         end
-    ' -- "$version"
+    '
 )
 
 # Check all releases before the first upload. Only an explicit 404 means available.

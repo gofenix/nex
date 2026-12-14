@@ -2,7 +2,7 @@
 
 Nex is an Elixir web framework with file-based routing. An interactive page keeps its template and event handlers together. You write Elixir and HEEx. Nex loads the Phoenix LiveView client and connects it to the server.
 
-[Run the counter](/getting_started) or [try it online](/examples/counter). The LiveView guides describe the source checkout. See [installation](/docs/getting_started) for the stable Hex workflow.
+[Run the counter](/getting_started) or [try it online](/examples/counter). See [installation](/docs/getting_started) to create a LiveView project from Git.
 
 ## Start with a page
 

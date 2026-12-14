@@ -1,8 +1,14 @@
 # Nex Release Notes
 
-## Migrating from HTMX to LiveView (source checkout)
+## Migrating from HTMX to LiveView
 
-These steps cover the source checkout. The published Hex generator may use a different framework version. Follow [installation](/docs/getting_started) to run the checkout examples.
+The Hex 0.5.1 generator creates HTMX apps. Follow [installation](/docs/getting_started) to compare your app with a new Git starter. Change the `nex_core` dependency in your app's `mix.exs` to the following entry.
+
+```elixir
+{:nex_core, git: "https://github.com/gofenix/nex.git", branch: "main", sparse: "framework"}
+```
+
+Run `mix deps.get` and commit `mix.lock` with the migration. Reinstalling the generator alone leaves existing projects unchanged.
 
 1. Remove the HTMX script, request headers, response helpers and swap listeners. Use standard links for document navigation.
 2. Keep native SSR, static pages, ISR and APIs on `use Nex`. Keep ordinary HTTP form handlers on plain SSR pages only.

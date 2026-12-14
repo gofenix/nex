@@ -35,7 +35,7 @@ Nex.Cookie.put("theme", "dark", max_age: 86400 * 30)
 
 ### `Nex.Flash`
 
-> The snapshot behavior below describes the source checkout.
+> The snapshot behavior below applies to the Git version of Nex.
 
 Flash messages survive redirects. The first successful server-rendered HTML page GET consumes them when the response is sent, even if the page never reads them. Each dynamic GET takes a snapshot before mounting the page. Repeated reads with `Nex.Flash.get/1` and `Nex.Flash.peek_all/0` see that snapshot plus writes made by the current request. Response cleanup removes only unchanged messages from the snapshot. A later write survives even if it repeats the same key and text. API responses, static and regenerated pages, assets, HEAD requests, and errors skip automatic consumption.
 

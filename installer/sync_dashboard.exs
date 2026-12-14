@@ -35,10 +35,13 @@ files =
         "mix.exs" ->
           contents
           |> String.replace(
-            ~r/{:nex_core, "~> [^"]+"}/,
+            ~s({:nex_core, git: "https://github.com/gofenix/nex.git", branch: "main", sparse: "framework"}),
             ~s({:nex_core, path: "../../framework"}, {:nex_examples_test_support, path: "../test_support", only: :test, runtime: false})
           )
-          |> String.replace(~r/{:nex_base, "~> [^"]+"}/, ~s({:nex_base, path: "../../nex_base"}))
+          |> String.replace(
+            ~s({:nex_base, git: "https://github.com/gofenix/nex.git", branch: "main", sparse: "nex_base"}),
+            ~s({:nex_base, path: "../../nex_base"})
+          )
 
         "README.md" ->
           """

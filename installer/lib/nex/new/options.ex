@@ -45,20 +45,7 @@ defmodule Nex.New.Options do
     }
   end
 
-  defp source!(nil, starter) do
-    cond do
-      Mix.Project.config()[:app] == :nex_new and File.regular?("../framework/lib/nex/page.ex") ->
-        source!("..", starter)
-
-      Legacy.nex_core_version() == "0.5.1" ->
-        Mix.raise(
-          "Hex nex_core 0.5.1 lacks LiveView support. Pass --local PATH to a Nex checkout."
-        )
-
-      true ->
-        nil
-    end
-  end
+  defp source!(nil, _starter), do: nil
 
   defp source!(root, starter) do
     files = ~w(framework/mix.exs framework/lib/nex/page.ex)
