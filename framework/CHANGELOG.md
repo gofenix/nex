@@ -15,6 +15,7 @@ These changes are available in source only. Hex packages at version 0.5.1 do not
 
 ### Other changes
 
+- Keep the development server running when the file watcher cannot start. Report live reload as disabled and omit the browser's live reload connection.
 - Report missing dependencies and print the server URL once the listener is running.
 - Include the MIT license in the Hex package and open ExDoc on the framework README.
 - Cover synchronized SSE events and timed LiveView updates in the framework endpoint tests.

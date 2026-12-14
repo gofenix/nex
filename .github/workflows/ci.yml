@@ -89,6 +89,12 @@ jobs:
         with:
           elixir-version: ${{ env.ELIXIR_VERSION }}
           otp-version: ${{ env.OTP_VERSION }}
+      # Counter exercises development startup without a file watcher.
+      - name: Install Linux file watcher for live reload
+        if: matrix.name != 'counter'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y inotify-tools
       - working-directory: ${{ matrix.cwd }}
         run: |
           mix local.hex --force

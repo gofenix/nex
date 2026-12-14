@@ -250,7 +250,7 @@ defmodule Nex.Handler.Page do
     Nex.Navigation.script(
       page_id,
       csrf_token,
-      if(Nex.Reloader.enabled?(), do: @reload_script, else: "")
+      if(Nex.Reloader.active?(), do: @reload_script, else: "")
     )
   end
 end

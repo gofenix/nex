@@ -51,6 +51,33 @@ defmodule Nex.ReloaderExtraTest do
     end
   end
 
+  test "development stays available when the file watcher cannot start" do
+    previous = Application.fetch_env(:nex_core, :env)
+    Application.put_env(:nex_core, :env, :dev)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, env} -> Application.put_env(:nex_core, :env, env)
+        :error -> Application.delete_env(:nex_core, :env)
+      end
+    end)
+
+    for failure <- [:ignore, {:error, :enoent}] do
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          opts = [start_watcher: fn _ -> failure end]
+          pid = start_supervised!({Nex.Reloader, opts})
+          assert Process.alive?(pid)
+          refute Nex.Reloader.active?()
+          assert Nex.Reloader.last_reload_time() == 0
+          stop_supervised!(Nex.Reloader)
+        end)
+
+      assert log =~ "hot reload disabled"
+      if :os.type() == {:unix, :linux}, do: assert(log =~ "inotify-tools")
+    end
+  end
+
   describe "handle_info file events" do
     test "ignores non-.ex files" do
       pid = Process.whereis(Nex.Reloader) || start!()

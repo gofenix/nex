@@ -18,6 +18,14 @@ defmodule Nex.Reloader do
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   @doc "Check if hot reload is enabled (only in dev environment)"
   defdelegate enabled?(), to: Nex.Config, as: :dev?
+
+  @doc "Returns true when a development file watcher is running."
+  def active? do
+    enabled?() and GenServer.call(__MODULE__, :active?)
+  catch
+    :exit, _ -> false
+  end
+
   @doc "Get the timestamp of the last successful reload"
   def last_reload_time do
     GenServer.call(__MODULE__, :last_reload_time)
@@ -26,13 +34,10 @@ defmodule Nex.Reloader do
   end
 
   @impl true
-  def init(_opts) do
+  def init(opts) do
     watcher =
       if enabled?() do
-        init_watcher(
-          watch_dirs(),
-          Application.ensure_loaded(:file_system)
-        )
+        init_watcher(watch_dirs(), Keyword.get(opts, :start_watcher, &FileSystem.start_link/1))
       else
         Logger.debug("[Nex.Reloader] Hot reload disabled (not in dev environment)")
         nil
@@ -41,24 +46,38 @@ defmodule Nex.Reloader do
     {:ok, %{watcher: watcher, last_reload: 0}}
   end
 
-  defp init_watcher([_ | _] = dirs, :ok) do
-    {:ok, watcher} = FileSystem.start_link(dirs: dirs)
-    FileSystem.subscribe(watcher)
-    Logger.info("[Nex.Reloader] Watching for file changes in #{inspect(dirs)}")
-    watcher
-  end
-
-  defp init_watcher(_dirs, result) do
-    reason =
-      if result == :ok,
-        do: "No watch directories found",
-        else: "file_system not available, hot reload disabled"
-
-    Logger.warning("[Nex.Reloader] #{reason}")
+  defp init_watcher([], _start_watcher) do
+    Logger.warning("[Nex.Reloader] No watch directories found, hot reload disabled")
     nil
   end
 
+  defp init_watcher(dirs, start_watcher) do
+    with :ok <- Application.ensure_loaded(:file_system),
+         {:ok, watcher} <- start_watcher.(dirs: dirs) do
+      FileSystem.subscribe(watcher)
+      Logger.info("[Nex.Reloader] Watching for file changes in #{inspect(dirs)}")
+      watcher
+    else
+      reason ->
+        hint =
+          if :os.type() == {:unix, :linux},
+            do:
+              " Install inotify-tools and restart the development server to enable live reload.",
+            else: ""
+
+        Logger.warning(
+          "[Nex.Reloader] File watcher unavailable (#{inspect(reason)}), hot reload disabled.#{hint}"
+        )
+
+        nil
+    end
+  end
+
   @impl true
+  def handle_call(:active?, _from, state) do
+    {:reply, is_pid(state.watcher) and Process.alive?(state.watcher), state}
+  end
+
   def handle_call(:last_reload_time, _from, state), do: {:reply, state.last_reload, state}
   @impl true
   def handle_info({:file_event, _watcher, {path, events}}, state) do

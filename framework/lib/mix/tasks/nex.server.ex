@@ -27,7 +27,7 @@ defmodule Mix.Tasks.Nex.Server do
 
        App module: #{module}
        URL: http://#{host}:#{port}
-       Hot reload: #{if dev?, do: "enabled", else: "disabled"}
+       Hot reload: #{if Nex.Reloader.active?(), do: "enabled", else: "disabled"}
 
     Press Ctrl+C to stop.
     """)
