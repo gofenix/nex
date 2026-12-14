@@ -5,7 +5,7 @@ defmodule <%= @module_name %>.Api.Health do
     case NexBase.sql("SELECT 1 AS ok", []) do
       {:ok, _rows} ->
         Nex.json(%{ok: true, service: "<%= @app_name %>", database: "ready"})
-      {:error, reason} -> Nex.json(%{ok: false, error: inspect(reason)}, status: 500)
+      {:error, _} -> Nex.json(%{ok: false, database: "unavailable"}, status: 503)
     end
   end
 end

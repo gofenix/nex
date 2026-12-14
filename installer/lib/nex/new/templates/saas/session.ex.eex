@@ -17,7 +17,7 @@ defmodule <%= @module_name %>.Api.<%= if @signup?, do: "Signup", else: "Login" %
       sign_in(user, "Account created. Your workspace is ready.")
     else
       {:error, message} ->
-        Flash.put(:error, message)
+        Flash.put(:error, if(is_binary(message), do: message, else: "Could not create your account."))
         Nex.redirect("/signup")
     end
   end
@@ -33,6 +33,7 @@ defmodule <%= @module_name %>.Api.<%= if @signup?, do: "Signup", else: "Login" %
   end
 <% end %>
   defp sign_in(user, message) do
+    Session.clear()
     Session.put(:user_id, user["id"])
     Flash.put(:success, message)
     Nex.redirect("/dashboard")

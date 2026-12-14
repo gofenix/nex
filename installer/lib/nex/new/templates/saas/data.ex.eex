@@ -40,7 +40,16 @@ defmodule <%= @module_name %>.Data do
         archived_at #{timestamp}
       )
       """,
-      "CREATE INDEX IF NOT EXISTS projects_user_id_idx ON projects (user_id)"
+      "CREATE INDEX IF NOT EXISTS projects_user_id_idx ON projects (user_id)",
+      """
+      CREATE TABLE IF NOT EXISTS tasks (
+        id #{id},
+        project_id #{user_id} NOT NULL REFERENCES projects(id),
+        title TEXT NOT NULL,
+        completed INTEGER NOT NULL DEFAULT 0
+      )
+      """,
+      "CREATE INDEX IF NOT EXISTS tasks_project_id_idx ON tasks (project_id)"
     ]
 
     Enum.each(statements, &NexBase.query!(&1, []))

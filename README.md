@@ -116,7 +116,7 @@ Use `Nex` for native SSR, static generation, incremental static regeneration (IS
  - `mix nex.check` validates routes and handler signatures. Use `--json` for machine-readable results.
  - `Nex.Test` exercises requests through `Nex.Router`.
  - Built-in static file serving
- - Example gallery and product-shaped apps in the same repository
+ - Six runnable examples, from page state to a SaaS dashboard
  
  ## Configuration
 
@@ -129,22 +129,23 @@ Use `Nex` for native SSR, static generation, incremental static regeneration (IS
  - `framework/` — the core Nex framework package `nex_core`
  - `installer/` — `mix nex.new` project generator
  - `nex_base/` — schema-less database layer and query builder
- - `examples/` — the Nex gallery, including focused patterns and larger app examples
+ - `examples/` — six self-contained lessons using local packages
  - `website/` — the official site built with Nex itself
  
- ## Start Here
- 
-If you want the fastest path into Nex, use this sequence:
+## Learn Nex by building
 
-1. Read this README
-2. Start with `mix nex.new` for the default `basic` scaffold, or use `mix nex.new --starter saas` when you want the auth + database starter
-3. Open one focused example
-4. Open more of the gallery once the basics click
- 
- ## Example Gallery
+Start with [Counter](examples/counter/) for page state, then try Todos for forms, Blog for Markdown routes and JSON, Notes for SQLite autosave, Chat for PubSub, and Dashboard for the SaaS starter.
 
- Browse the gallery in [`examples/`](examples/). The canonical example metadata now lives in [`examples/catalog.exs`](examples/catalog.exs), which drives the website, CI matrix, and batch verification scripts.
- 
+From the repository root, run any of the [six examples](examples/) without external services.
+
+```sh
+cd examples/counter
+mix deps.get
+mix nex.dev
+```
+
+Open [localhost:4000](http://localhost:4000). For a larger application, explore [Best of Elixir](showcase/bestof_ex/).
+
  ## A Tiny Example
 
 Save this as `src/pages/index.ex` and open `/`. Each connected page has its own counter.

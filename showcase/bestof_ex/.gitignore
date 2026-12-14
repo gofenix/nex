@@ -1,0 +1,12 @@
+/deps/
+/_build/
+.env
+.env.local
+*.beam
+erl_crash.dump
+.elixir_ls/
+.DS_Store
+db/*.db
+db/*.db-shm
+db/*.db-wal
+/tmp/test_artifacts/

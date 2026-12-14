@@ -13,6 +13,7 @@ defmodule Nex.New.Generator do
     Template.project_files(assigns, starter)
     |> Enum.each(fn {file, content} ->
       full_path = Path.join(path, file)
+      File.mkdir_p!(Path.dirname(full_path))
       File.write!(full_path, content)
       Mix.shell().info("  Created: #{full_path}")
     end)

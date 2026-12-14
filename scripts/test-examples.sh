@@ -6,9 +6,9 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 EXAMPLES=()
 
-while IFS= read -r slug; do
-  EXAMPLES+=("$slug")
-done < <(elixir "$ROOT_DIR/scripts/examples_catalog.exs" test)
+while IFS= read -r project; do
+  EXAMPLES+=("$project")
+done < <(elixir "$ROOT_DIR/scripts/examples_catalog.exs" test-paths)
 
 if [ "${#EXAMPLES[@]}" -eq 0 ]; then
   echo "No testable examples were found in examples/catalog.exs."
@@ -17,11 +17,11 @@ fi
 
 echo "=== Running example-owned tests ==="
 
-for slug in "${EXAMPLES[@]}"; do
+for project in "${EXAMPLES[@]}"; do
   echo ""
-  echo "=== Testing $slug ==="
+  echo "=== Testing $project ==="
   (
-    cd "$ROOT_DIR/examples/$slug"
+    cd "$ROOT_DIR/$project"
     mix deps.get
     mix test
   )

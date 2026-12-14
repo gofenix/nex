@@ -13,7 +13,8 @@ defmodule <%= @module_name %>.Api.<%= Macro.camelize(@operation) %> do
         {:ok, %{count: 0}} -> Flash.put(:error, "Project not found.")
         {:ok, _} -> Flash.put(:info, "Project archived.")
 <% end %>
-        {:error, message} -> Flash.put(:error, message)
+        {:error, message} when is_binary(message) -> Flash.put(:error, message)
+        {:error, _} -> Flash.put(:error, "Could not update the project.")
       end
 
       Nex.redirect("/dashboard")

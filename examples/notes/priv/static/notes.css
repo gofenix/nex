@@ -1,0 +1,32 @@
+.workspace { display: grid; grid-template-columns: 260px minmax(0, 1fr); height: 100vh; height: 100dvh; }
+aside { padding: 20px 16px; background: var(--panel); border-right: 1px solid var(--line); overflow: auto; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+h1, h2 { margin: 0; font-size: 24px; letter-spacing: -.04em; }
+button, #search input, nav, [role=status], .back { font-size: 14px; }
+#search { margin: 20px 0; }
+input, textarea { width: 100%; }
+a { color: inherit; text-decoration: none; }
+nav button { display: block; width: 100%; text-align: left; background: transparent; border: 1px solid transparent; padding: 12px; border-radius: 8px; margin-bottom: 4px; }
+nav button:hover { border-color: var(--line); }
+nav button[aria-current] { background: var(--bg); border-color: var(--line); }
+nav strong, nav span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+nav strong { font-weight: 600; margin-bottom: 4px; }
+section { display: flex; flex-direction: column; padding: 20px 32px; min-height: 0; }
+section form { display: flex; flex-direction: column; margin: 32px auto 0; width: min(100%, 760px); flex: 1; min-height: 0; }
+section input, section textarea { background: transparent; border: none; padding: 8px 0; }
+section input { font-size: 32px; letter-spacing: -.04em; font-weight: 600; }
+section textarea { flex: 1; resize: none; line-height: 1.75; font-size: 17px; }
+section header { justify-content: flex-end; flex-wrap: wrap; }
+.confirmation { display: flex; gap: 8px; }
+section header:has(.confirmation) { min-height: 40px; }
+section:has(.phx-change-loading) [role=status] { font-size: 0; }
+section:has(.phx-change-loading) [role=status]::before { content: "Saving…"; font-size: 14px; }
+.empty { align-items: center; justify-content: center; }
+.back { display: none; margin-right: auto; }
+@media (max-width: 680px) {
+  .workspace { grid-template-columns: 1fr; }
+  .editing aside, .empty { display: none; }
+  .back { display: block; }
+  section { padding: 16px; }
+  aside { border: none; }
+}

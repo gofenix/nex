@@ -4,11 +4,10 @@ defmodule <%= @module_name %>.Components.Flash do
   def messages(assigns) do
     flash = Map.get(assigns, :flash, %{})
     assigns = Map.put(assigns, :flash, flash)
+
     ~H"""
-    <div class="space-y-3" :if={map_size(@flash) > 0}>
-      <div :if={@flash[:error]} class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{@flash[:error]}</div>
-      <div :if={@flash[:success]} class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{@flash[:success]}</div>
-      <div :if={@flash[:info]} class="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-700">{@flash[:info]}</div>
+    <div :for={{kind, message} <- @flash} class="notice card" role={if kind == :error, do: "alert", else: "status"}>
+      {message}
     </div>
     """
   end

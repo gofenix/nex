@@ -1,19 +1,18 @@
-# Todos Example
+# Todos
 
-A simple Todo app built with the Nex framework.
+Run these commands from this directory and open http://localhost:4000.
 
-## Development
-
-```bash
+```sh
 mix deps.get
 mix nex.dev
 ```
 
-Open http://localhost:4000
+Add a reminder and select its text to edit it. Save the change or cancel.
+Use the circle to mark a reminder complete, filter the list, or use × to delete it.
 
-## Features
+[The page](src/pages/index.ex) keeps the list in the current LiveView process.
+The add form has a stable ID until a successful submission, so toggling a task
+does not clear a draft. Filtering hides rows without removing their editors.
+A fresh mount starts with an empty list. No database or custom JavaScript is required.
 
-- The form submits `create_todo` using `phx-submit`.
-- Each item component sends its ID using `phx-value-id` with `phx-click`.
-- The page registers `events [:toggle_todo, :delete_todo]` because these bindings live in a separate component.
-- Todos live in the connected LiveView process. A full reload starts a new list.
+Run `mix test` for state and WebSocket checks.

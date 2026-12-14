@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Ship local Geist fonts and styles in both starters.
+- Add project tasks, profile settings and a session-protected projects API to the SaaS starter.
+
 - Generate a LiveView counter and native CSRF-protected POST forms.
 - Prevent browser favicon requests from adding a sign-in warning to the SaaS signup page.
 

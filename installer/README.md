@@ -37,7 +37,7 @@ The generator creates a new Nex project with:
 - File-based routing structure
 - LiveView integration
 - `AGENTS.md` plus a project-local skill at `.agents/skills/nex-project/SKILL.md`
-- TailwindCSS and DaisyUI for styling
+- Local CSS and Geist fonts with system dark mode
 - Hot reload in development
 - Example pages and components
 
@@ -48,7 +48,7 @@ With `--starter saas`, it also adds:
 - SQLite by default via NexBase
 - Session-backed authentication
 - Protected dashboard routes
-- Starter project CRUD
+- Project creation and archiving, task completion, profile settings and a private projects API
 - Automatic schema bootstrap on app start
 
 ## Verify the generated app

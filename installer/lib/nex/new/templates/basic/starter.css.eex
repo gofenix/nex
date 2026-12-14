@@ -1,0 +1,12 @@
+header { border-bottom: 1px solid var(--line); }
+nav, main { width: min(720px, 100% - 40px); margin: auto; }
+nav { display: flex; align-items: center; height: 64px; }
+nav a { color: inherit; text-decoration: none; font-weight: 600; }
+main { padding: 32px 0; }
+h1, h2 { letter-spacing: -.04em; margin: 0 0 16px; }
+h2 { font-size: 18px; }
+p { margin: 0; }
+.card { padding: 24px; }
+.counter { text-align: center; padding: 40px 16px; }
+output { display: block; font: 500 56px var(--mono); margin: 8px 0 24px; }
+.guide { margin-top: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 16px; font-size: 14px; }

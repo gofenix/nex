@@ -1,0 +1,24 @@
+.todos { max-width: 560px; margin: 0 auto; padding: 64px 16px; }
+.todos header, .todos form, .todos nav, .todos li { display: flex; align-items: center; gap: 8px; }
+.todos header { justify-content: space-between; align-items: baseline; margin-bottom: 20px; }
+.todos h1 { margin: 0; font-size: 32px; letter-spacing: -.04em; }
+.todos input, .todos li form, .todos .text { min-width: 0; flex: 1; }
+.todos nav { margin: 24px 0 8px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.todos nav button, .todos .remove, .todos .text {
+  background: transparent; box-shadow: none; border: 0; color: var(--muted); padding: 8px;
+}
+.todos nav button[aria-pressed="true"] { color: var(--panel); background: var(--fg); }
+.todos ul { padding: 0; margin: 0; }
+.todos li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.todos li[hidden] { display: none; }
+.todos .check { width: 24px; height: 24px; min-height: 0; padding: 0; border-radius: 50%; }
+.todos .check[aria-checked="true"] { background: var(--fg); color: var(--panel); }
+.todos .text { color: var(--fg); text-align: left; justify-content: flex-start; overflow-wrap: anywhere; white-space: normal; height: auto; }
+.todos .done { color: var(--muted); text-decoration: line-through; }
+.todos .remove { font-size: 20px; }
+.todos .remove:hover, .todos .text:hover { color: var(--fg); background: var(--panel); }
+.todos .empty { padding: 32px 0; text-align: center; }
+@media (max-width: 480px) {
+  .todos { padding-top: 32px; }
+  .todos li form button { padding-inline: 8px; }
+}

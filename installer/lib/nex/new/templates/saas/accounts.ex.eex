@@ -3,7 +3,7 @@ defmodule <%= @module_name %>.Accounts do
 
   def current_user do
     with user_id when not is_nil(user_id) <- Nex.Session.get(:user_id),
-         {:ok, user} <- get_user(user_id), do: user, else: (_ -> nil)
+         {:ok, user} <- get_user(user_id), do: Map.take(user, ~w(id name email)), else: (_ -> nil)
   end
 
   def get_user(user_id) do
@@ -20,7 +20,7 @@ defmodule <%= @module_name %>.Accounts do
   def register_user(attrs) do
     name = normalize_text(attrs["name"])
     email = normalize_email(attrs["email"])
-    password = to_string(attrs["password"] || "")
+    password = password_text(attrs["password"])
 
     with :ok <- validate_registration(name, email, password),
          {:ok, nil} <- find_user(:email, email),
@@ -34,12 +34,27 @@ defmodule <%= @module_name %>.Accounts do
 
   def authenticate_user(email, password) do
     with {:ok, %{"password_hash" => hash} = user} <- find_user(:email, normalize_email(email)),
-         true <- Pbkdf2.verify_pass(to_string(password || ""), hash) do
+         true <- Pbkdf2.verify_pass(password_text(password), hash) do
       {:ok, user}
     else
       _ -> {:error, "Invalid email or password."}
     end
   end
+
+  def update_profile(id, name) when is_binary(name) do
+    name = String.trim(name)
+
+    if String.length(name) in 2..80 do
+      NexBase.from("users")
+      |> NexBase.eq(:id, id)
+      |> NexBase.update(%{name: name, updated_at: timestamp()})
+      |> NexBase.run()
+    else
+      {:error, "Enter a name between 2 and 80 characters."}
+    end
+  end
+
+  def update_profile(_, _), do: {:error, "Name is required."}
 
   defp insert_user(name, email, password) do
     NexBase.from("users")
@@ -53,6 +68,7 @@ defmodule <%= @module_name %>.Accounts do
   defp validate_registration(name, email, password) do
     cond do
       name == "" -> {:error, "Name is required."}
+      String.length(name) > 80 -> {:error, "Name must be at most 80 characters."}
       String.length(name) < 2 -> {:error, "Name must be at least 2 characters."}
       email == "" -> {:error, "Email is required."}
       not String.contains?(email, "@") -> {:error, "Email must look valid."}
@@ -70,7 +86,10 @@ defmodule <%= @module_name %>.Accounts do
     end
   end
 
-  defp normalize_text(value), do: value |> to_string() |> String.trim()
+  defp password_text(value) when is_binary(value), do: value
+  defp password_text(_), do: ""
+  defp normalize_text(value) when is_binary(value), do: String.trim(value)
+  defp normalize_text(_), do: ""
   defp normalize_email(value), do: value |> normalize_text() |> String.downcase()
   defp timestamp, do: DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
 

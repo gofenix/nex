@@ -103,10 +103,13 @@ defmodule Mix.Tasks.Nex.NewTest do
 
     assert_page_contract(project_path, [
       "/api/archive_project",
+      "/api/complete_task",
       "/api/create_project",
+      "/api/create_task",
       "/api/login",
       "/api/logout",
-      "/api/signup"
+      "/api/signup",
+      "/api/update_profile"
     ])
 
     mix_exs = File.read!(Path.join(project_path, "mix.exs"))
@@ -132,7 +135,8 @@ defmodule Mix.Tasks.Nex.NewTest do
     assert File.read!(Path.join(project_path, "src/api/signup.ex")) =~
              "Accounts.register_user(req.body)"
 
-    for file <- ~w(login signup logout create_project archive_project) do
+    for file <-
+          ~w(login signup logout create_project archive_project create_task complete_task update_profile) do
       endpoint = File.read!(Path.join(project_path, "src/api/#{file}.ex"))
       assert endpoint =~ "def post(req)"
       assert endpoint =~ "Nex.CSRF.validate(req)"

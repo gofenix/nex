@@ -13,9 +13,9 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION=$1
 echo "=== Bumping examples to version $VERSION ==="
 
-mapfile -t EXAMPLES < <(elixir "$ROOT_DIR/scripts/examples_catalog.exs" verify)
+slugs="$(elixir "$ROOT_DIR/scripts/examples_catalog.exs" verify)"
 
-for slug in "${EXAMPLES[@]}"; do
+while IFS= read -r slug; do
   example="$ROOT_DIR/examples/$slug"
   name="$(basename "$example")"
   echo "Updating $name..."
@@ -27,7 +27,7 @@ for slug in "${EXAMPLES[@]}"; do
     sed -i.bak "s/Nex 0\.[0-9]*/Nex $VERSION/g" "$example/README.md"
     rm "$example/README.md.bak" 2>/dev/null || true
   fi
-done
+done <<< "$slugs"
 
 echo "=== Examples updated to $VERSION ==="
 echo "Next steps:"

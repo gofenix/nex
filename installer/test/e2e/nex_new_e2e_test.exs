@@ -76,6 +76,11 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
         refute body =~ "htmx.org"
         assert body =~ "<main"
         assert body =~ Macro.camelize(name)
+        assert body =~ "/static/nex.css"
+        refute body =~ "cdn."
+        assert {200, css} = http_get(port, "/static/nex.css")
+        assert css =~ "Geist Sans"
+        assert {200, "wOF2" <> _} = http_get(port, "/static/fonts/Geist-Variable.woff2")
         assert {200, "release asset"} = http_get(port, "/static/probe.txt")
 
         if starter == "basic" do
@@ -214,6 +219,8 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
         assert %{"ok" => true, "service" => "e2e_saas", "database" => "ready"} = body
 
         base = "http://127.0.0.1:#{port}"
+        assert {401, %{"error" => _}} = http_get(port, "/api/projects")
+        assert {302, _} = http_get(port, "/settings")
         credentials = %{email: "test@example.com", password: "password123"}
 
         favicon = Req.get!(base <> "/favicon.ico", redirect: false)
@@ -243,10 +250,41 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
         assert dashboard.status == 200
         assert dashboard.body =~ "Alex"
         [_, id] = Regex.run(~r/name="project_id" value="([0-9]+)"/, dashboard.body)
+
+        assert %{"projects" => [%{"id" => project_id}]} =
+                 Req.get!(base <> "/api/projects", headers: headers).body
+
+        assert to_string(project_id) == id
+        task = %{project_id: id, title: "Review launch copy"}
+        submit(base, dashboard.body, "create_task", task, headers)
+        board = Req.get!(base <> "/dashboard", headers: headers).body
+        assert board =~ task.title
+        [_, task_id] = Regex.run(~r/name="task_id" value="([0-9]+)"/, board)
+        submit(base, board, "complete_task", %{project_id: id, task_id: task_id}, headers)
+        assert Req.get!(base <> "/dashboard", headers: headers).body =~ "1/1 complete"
+
+        settings = Req.get!(base <> "/settings", headers: headers).body
+        submit(base, settings, "update_profile", %{name: "Jamie"}, headers)
+        assert Req.get!(base <> "/dashboard", headers: headers).body =~ "Jamie"
+
         submit(base, dashboard.body, "archive_project", %{project_id: id}, headers)
         assert Req.get!(base <> "/dashboard", headers: headers).body =~ "No projects yet"
-        submit(base, dashboard.body, "create_project", %{name: "Starter test"}, headers)
-        assert Req.get!(base <> "/dashboard", headers: headers).body =~ "Starter test"
+
+        submit(
+          base,
+          dashboard.body,
+          "create_project",
+          %{name: "Starter test", plan: "growth"},
+          headers
+        )
+
+        projects = Req.get!(base <> "/dashboard", headers: headers).body
+        assert projects =~ "Starter test"
+        assert projects =~ "Growth"
+
+        assert %{"projects" => [%{"name" => "Starter test", "plan" => "growth"}]} =
+                 Req.get!(base <> "/api/projects", headers: headers).body
+
         submit(base, dashboard.body, "logout", %{}, headers)
         assert Req.get!(base <> "/dashboard", headers: headers, redirect: false).status == 302
         assert {200, login} = http_get(port, "/login")

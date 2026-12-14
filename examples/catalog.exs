@@ -2,7 +2,7 @@
   %{
     slug: "counter",
     title: "Counter",
-    summary: "The smallest page action loop — mount, render, and stateful actions.",
+    summary: "Update a count with LiveView events and a state map.",
     kind: :pattern,
     featured: true,
     test: true,
@@ -11,34 +11,43 @@
   %{
     slug: "todos",
     title: "Todos",
-    summary: "Full CRUD with partial updates, toggles, and item deletion.",
+    summary: "Add, edit, complete and filter reminders in one page.",
     kind: :app,
     featured: true,
     test: true,
     verify: true
   },
   %{
-    slug: "auth_demo",
-    title: "Auth Demo",
-    summary: "Login, signup, protected routes, flash messages, and session-backed access control.",
+    slug: "blog",
+    title: "Blog",
+    summary: "Publish Markdown with file routes, SSG, ISR and a JSON feed.",
     kind: :app,
     featured: true,
     test: true,
     verify: true
   },
   %{
-    slug: "energy_dashboard",
-    title: "Energy Dashboard",
-    summary: "Real-time SSE streaming with time-synchronized multi-region updates.",
-    kind: :pattern,
+    slug: "notes",
+    title: "Notes",
+    summary: "Autosave notes to SQLite with NexBase and search as you type.",
+    kind: :app,
     featured: true,
     test: true,
     verify: true
   },
   %{
-    slug: "bestof_ex",
-    title: "Best of Elixir",
-    summary: "Production-grade app with NexBase queries, GitHub sync, and scheduled jobs.",
+    slug: "chat",
+    title: "Chat",
+    summary: "Use PubSub to share messages, presence and typing indicators.",
+    kind: :app,
+    featured: true,
+    test: true,
+    verify: true
+  },
+  %{
+    slug: "dashboard",
+    title: "Dashboard",
+    summary: "Sign up, manage projects and tasks, and edit account settings.",
     kind: :app,
     featured: true,
     test: true,

@@ -11,6 +11,7 @@ defmodule Nex.New.Template do
   ]
   @basic [
     {"src/pages/index.ex", "basic/index.ex"},
+    {"priv/static/starter.css", "basic/starter.css"},
     {"src/api/hello.ex", "basic/hello.ex"},
     {"src/components/card.ex", "basic/card.ex"}
   ]
@@ -24,12 +25,20 @@ defmodule Nex.New.Template do
     {"src/pages/login.ex", "saas/auth.ex", %{signup?: false}},
     {"src/pages/signup.ex", "saas/auth.ex", %{signup?: true}},
     {"src/pages/dashboard.ex", "saas/dashboard.ex"},
+    {"src/pages/settings.ex", "saas/settings.ex"},
+    {"src/api/projects.ex", "saas/projects.ex"},
+    {"src/api/update_profile.ex", "saas/update_profile.ex"},
+    {"src/api/create_task.ex", "saas/task.ex", %{operation: "create_task"}},
+    {"src/api/complete_task.ex", "saas/task.ex", %{operation: "complete_task"}},
+    {"priv/static/workspace.css", "saas/workspace.css"},
     {"src/api/health.ex", "saas/health.ex"},
     {"src/api/login.ex", "saas/session.ex", %{signup?: false}},
     {"src/api/signup.ex", "saas/session.ex", %{signup?: true}},
     {"src/api/logout.ex", "saas/logout.ex"},
     {"src/api/create_project.ex", "saas/project.ex", %{operation: "create_project"}},
     {"src/api/archive_project.ex", "saas/project.ex", %{operation: "archive_project"}},
+    {"test/test_helper.exs", "saas/test_helper.exs"},
+    {"test/workspace_test.exs", "saas/workspace_test.exs"},
     {"db/.gitkeep", nil}
   ]
   @skill_dir Path.dirname(Legacy.project_skill_path())
@@ -53,7 +62,7 @@ defmodule Nex.New.Template do
     if file do
       template = Path.join([__DIR__, "templates", file <> ".eex"])
       @external_resource template
-      if file in ~w(.gitignore .dockerignore .formatter.exs openai.yaml) do
+      if file in ~w(saas/test_helper.exs .gitignore .dockerignore .formatter.exs openai.yaml saas/workspace.css basic/starter.css) do
         defp render(unquote(file), _assigns), do: unquote(File.read!(template))
       else
         name = String.to_atom(file)
@@ -62,6 +71,15 @@ defmodule Nex.New.Template do
       end
     end
   end
+
+  @assets (for file <- Path.wildcard(Path.join(__DIR__, "templates/static/**/*")),
+               File.regular?(file) do
+             @external_resource file
+             {Path.join(
+                "priv/static",
+                Path.relative_to(file, Path.join(__DIR__, "templates/static"))
+              ), File.read!(file)}
+           end)
 
   def project_dirs(path, starter) do
     dirs =
@@ -89,10 +107,11 @@ defmodule Nex.New.Template do
 
     entries = @common ++ if(starter == :saas, do: @saas, else: @basic) ++ @support
 
-    Enum.map(entries, fn
-      {path, nil} -> {path, ""}
-      {path, file} -> {path, render(file, assigns)}
-      {path, file, extra} -> {path, render(file, Map.merge(assigns, extra))}
-    end)
+    @assets ++
+      Enum.map(entries, fn
+        {path, nil} -> {path, ""}
+        {path, file} -> {path, render(file, assigns)}
+        {path, file, extra} -> {path, render(file, Map.merge(assigns, extra))}
+      end)
   end
 end

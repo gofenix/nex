@@ -1,0 +1,92 @@
+/* Local variable fonts from geist 1.10.0 (SIL OFL 1.1, see fonts/OFL.txt). */
+@font-face {
+  font-family: "Geist Sans";
+  src: url("./fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("./fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #fff;
+  --panel: #fafafa;
+  --fg: #171717;
+  --muted: #737373;
+  --line: #e5e5e5;
+  --sans: "Geist Sans", system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101010;
+    --panel: #191919;
+    --fg: #fafafa;
+    --muted: #a3a3a3;
+    --line: #303030;
+  }
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px/1.5 var(--sans);
+}
+
+code, pre, kbd, samp {
+  font-family: var(--mono);
+}
+
+button, input, textarea, select {
+  font: inherit;
+}
+
+button, .button, textarea, select,
+input:where(:not([type]), [type="text"], [type="search"], [type="email"],
+  [type="url"], [type="tel"], [type="password"], [type="number"],
+  [type="date"], [type="time"], [type="datetime-local"], [type="week"], [type="month"]) {
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+button, .button {
+  display: inline-block;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.primary {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}

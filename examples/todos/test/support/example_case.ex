@@ -3,7 +3,7 @@ defmodule Todos.ExampleCase do
 
   using do
     quote do
-      use NexExamplesTestSupport.Case, port: 4209
+      use NexExamplesTestSupport.Case, port: 7502
     end
   end
 end

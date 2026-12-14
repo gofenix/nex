@@ -3,7 +3,7 @@ defmodule Counter.ExampleCase do
 
   using do
     quote do
-      use NexExamplesTestSupport.Case, port: 4203
+      use NexExamplesTestSupport.Case, port: 7501
     end
   end
 end

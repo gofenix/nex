@@ -1,0 +1,35 @@
+.chat { display: grid; min-height: 100dvh; }
+.chat h1, .chat h2, .chat p, .chat ul { margin: 0; }
+.chat h1 { font-size: 24px; line-height: 1.4; letter-spacing: -.04em; }
+.chat .join { place-self: center; width: min(360px, calc(100% - 32px)); padding: 32px; display: grid; gap: 12px; }
+.chat .join h1 { margin-bottom: 12px; }
+.chat .join button { margin-top: 8px; }
+.chat .workspace { display: grid; grid-template-columns: 220px minmax(0, 1fr); height: 100dvh; }
+.chat aside { overflow: auto; padding: 24px 16px; border-right: 1px solid var(--line); background: var(--panel); }
+.chat h2 { font-size: 14px; color: var(--muted); padding: 0 8px 8px; font-weight: 500; }
+.chat nav { display: grid; gap: 4px; margin-bottom: 32px; }
+.chat nav button { text-align: left; background: transparent; border-color: transparent; }
+.chat nav [aria-pressed="true"] { border-color: var(--line); background: var(--bg); font-weight: 600; }
+.chat ul { list-style: none; padding: 0 8px; font-size: 14px; }
+.chat li { padding-block: 4px; overflow-wrap: anywhere; }
+.chat .room { display: grid; grid-template-rows: auto 1fr auto auto; min-height: 0; padding: 24px; }
+.chat .room h1 { border-bottom: 1px solid var(--line); padding-bottom: 16px; }
+.chat .messages { display: flex; flex-direction: column-reverse; gap: 20px; overflow-y: auto; padding-block: 16px; overflow-wrap: anywhere; }
+.chat article { flex: none; }
+.chat time { margin-left: 8px; font: 12px var(--mono); }
+.chat .typing { min-height: 28px; font-size: 14px; overflow-wrap: anywhere; }
+.chat .room form { display: flex; gap: 8px; }
+.chat input { flex: 1; min-width: 0; }
+.chat .disconnected { display: none; }
+.phx-error .chat .disconnected { display: block; position: fixed; top: 12px; right: 12px; padding: 8px 12px; color: var(--bg); background: var(--fg); border-radius: 8px; }
+@media (max-width: 640px) {
+  .chat .workspace { grid-template-columns: 100%; grid-template-rows: auto 1fr; }
+  .chat aside { padding: 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .chat nav { display: flex; margin-bottom: 12px; }
+  .chat nav button { flex: 1; text-align: center; }
+  .chat h2:first-child { display: none; }
+  .chat h2, .chat ul, .chat li { display: inline; }
+  .chat li + li::before { content: ", "; }
+  .chat aside { max-height: 32dvh; }
+  .chat .room { padding: 16px; }
+}

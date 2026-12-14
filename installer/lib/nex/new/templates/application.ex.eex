@@ -7,10 +7,8 @@ defmodule <%= @module_name %>.Application do
     opts = [strategy: :one_for_one, name: <%= @module_name %>.Supervisor]
 <%= if @saas? do %>
     unless release?, do: Nex.Env.init()
-    <%= @module_name %>.Data.ensure_database_dir!()
     Nex.Config.configure(plugs: [<%= @module_name %>.Plugs.RequireAuth])
-    conn = NexBase.init(url: Nex.Env.get(:database_url, "<%= @database_url %>"),
-                        ssl: Nex.Env.get_boolean(:database_ssl, false), prepare: :unnamed)
+    conn = NexBase.init(database_options())
     children = [{NexBase.Repo, conn}]
 <% else %>
     children = []
@@ -27,4 +25,15 @@ defmodule <%= @module_name %>.Application do
       started
     end
   end
+<%= if @saas? do %>
+  if Mix.env() == :test do
+    defp database_options, do: [url: "sqlite::memory:", pool_size: 1]
+  else
+    defp database_options do
+      <%= @module_name %>.Data.ensure_database_dir!()
+      [url: Nex.Env.get(:database_url, "<%= @database_url %>"),
+       ssl: Nex.Env.get_boolean(:database_ssl, false), prepare: :unnamed]
+    end
+  end
+<% end %>
 end

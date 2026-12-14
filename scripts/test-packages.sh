@@ -95,7 +95,7 @@ from pathlib import Path
 
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
 host = "127.0.0.1"
-for app, marker in [("package_basic", "Nex + LiveView"), ("package_saas", "SaaS starter")]:
+for app, marker in [("package_basic", "Nex + LiveView"), ("package_saas", "Projects and tasks in one place")]:
     with socket.socket() as sock:
         sock.bind((host, 0))
         port = sock.getsockname()[1]
@@ -115,12 +115,14 @@ for app, marker in [("package_basic", "Nex + LiveView"), ("package_saas", "SaaS 
         else:
             sys.exit(f"{app} startup timed out")
 
-        def get(path, *, javascript=False):
+        def get(path, *, javascript=False, binary=False):
             conn = http.client.HTTPConnection(host, port, timeout=10)
             try:
                 conn.request("GET", path)
                 res = conn.getresponse()
-                body = res.read().decode()
+                body = res.read()
+                if not binary:
+                    body = body.decode()
                 if res.status != 200:
                     sys.exit(f"{app} {path}: HTTP {res.status}: {body[:300]}")
                 if javascript and res.headers.get_content_type() != "application/javascript":
@@ -132,6 +134,12 @@ for app, marker in [("package_basic", "Nex + LiveView"), ("package_saas", "SaaS 
         home = get("/")
         if marker not in home:
             sys.exit(f"{app}: incorrect home page")
+        if "/static/nex.css" not in home or "cdn." in home:
+            sys.exit(f"{app}: stylesheet must be local")
+        for path in ("nex.css", "fonts/Geist-Variable.woff2", "fonts/GeistMono-Variable.woff2"):
+            asset, = Path(app).glob(f"lib/{app}-*/priv/static/{path}")
+            if not asset.stat().st_size or get("/static/" + path, binary=True) != asset.read_bytes():
+                sys.exit(f"{app}: missing or invalid static asset {path}")
         if app == "package_basic":
             for token in ('data-phx-session=', 'phx-click="increment"', 'name="csrf-token"',
                           'src="/nex/phoenix.js"', 'src="/nex/live_view.js"', 'src="/nex/live.js"'):

@@ -38,6 +38,22 @@ defmodule NexWebsite.WebsiteTest do
     get("/features") |> assert_html("phx-change") |> assert_html("phx-submit")
   end
 
+  test "the home page links to all six lessons in order and a separate showcase" do
+    conn = get("/") |> assert_status(200) |> assert_html("Learn Nex by building")
+    root = "https://github.com/gofenix/nex/tree/main/"
+
+    links = Regex.scan(~r|href="([^"]+/examples/[^"]+)"|, conn.resp_body, capture: :all_but_first)
+
+    assert List.flatten(links) ==
+             for(
+               slug <- ~w(counter todos blog notes chat dashboard),
+               do: root <> "examples/" <> slug
+             )
+
+    assert length(Regex.scan(~r/View source/, conn.resp_body)) == 6
+    assert_html(conn, root <> "showcase/bestof_ex")
+  end
+
   test "every guide renders and its local documentation links resolve" do
     docs = Application.app_dir(:nex_website, "priv/docs")
     slugs = for file <- Path.wildcard(Path.join(docs, "*.md")), do: Path.basename(file, ".md")

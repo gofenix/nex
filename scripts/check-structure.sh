@@ -9,7 +9,7 @@ fail() {
   exit 1
 }
 
-for path in ".sisyphus" "showcase" "e2e" "examples/agent_demo"; do
+for path in ".sisyphus" "e2e" "examples/agent_demo"; do
   if [ -e "$ROOT_DIR/$path" ]; then
     fail "forbidden path exists: $path"
   fi
@@ -38,21 +38,25 @@ slugs =
 Enum.each(catalog, fn entry ->
   example_path = Path.join([root, "examples", entry.slug])
 
-  unless File.dir?(example_path) do
-    IO.puts(:stderr, "Structure check failed: missing example directory #{entry.slug}")
+  unless File.regular?(Path.join(example_path, "mix.exs")) do
+    IO.puts(:stderr, "Structure check failed: missing Mix project for #{entry.slug}")
     System.halt(1)
   end
 end)
 
-files_to_scan =
-  [Path.join(root, "README.md")]
-  |> Kernel.++(Path.wildcard(Path.join(root, "website/**/*")))
-  |> Kernel.++(Path.wildcard(Path.join(root, ".github/workflows/*")))
-  |> Kernel.++(Path.wildcard(Path.join(root, "scripts/*")))
-  |> Enum.filter(&File.regular?/1)
-  |> Enum.reject(&String.ends_with?(&1, "scripts/check-structure.sh"))
+{paths, 0} =
+  System.cmd("git", ~w(ls-files -z --cached --others --exclude-standard -- README.md website .github/workflows scripts),
+    cd: root
+  )
 
-allowed_non_examples = MapSet.new(["catalog", "test_support"])
+files_to_scan =
+  paths
+  |> String.split(<<0>>, trim: true)
+  |> Enum.reject(&(&1 == "scripts/check-structure.sh"))
+  |> Enum.map(&Path.join(root, &1))
+  |> Enum.filter(&File.regular?/1)
+
+allowed_non_examples = MapSet.new(["catalog", "test_support", "shared"])
 pattern = ~r/examples\/([a-zA-Z0-9_]+)/
 
 Enum.each(files_to_scan, fn file ->

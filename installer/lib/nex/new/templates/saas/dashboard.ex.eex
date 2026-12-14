@@ -2,92 +2,72 @@ defmodule <%= @module_name %>.Pages.Dashboard do
   use Nex
   alias <%= @module_name %>.{Accounts, Workspace}
 
-  def mount(_req) do
-    current_user = Accounts.current_user()
-    projects =
-      with %{"id" => id} <- current_user,
-           {:ok, rows} <- Workspace.list_projects(id), do: rows, else: (_ -> [])
+  def mount(req) do
+    user = Accounts.current_user()
+    {:ok, projects} = Workspace.list_projects(user["id"])
+    project = Enum.find(projects, List.first(projects), &(to_string(&1["id"]) == req.query["project"]))
+    {:ok, tasks} = if project, do: Workspace.list_tasks(user["id"], project["id"]), else: {:ok, []}
 
     %{
-      title: "Dashboard", current_user: current_user, flash: Flash.pop_all(),
-      projects: projects, project_count: length(projects), latest_project: List.first(projects)
+      title: "Projects", current_user: user, flash: Flash.pop_all(),
+      projects: projects, project: project, tasks: tasks,
+      completed: Enum.count(tasks, &(&1["completed"] == 1))
     }
   end
 
   def render(assigns) do
     ~H"""
-    <div class="space-y-8">
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-[0.22em] text-slate-400">Protected dashboard</p>
-          <h1 class="mt-2 text-4xl font-black tracking-tight text-slate-950">{@current_user["name"]}'s workspace</h1>
-          <p class="mt-2 max-w-2xl text-sm leading-7 text-slate-600">This page is protected by Nex middleware and backed by NexBase. Use it as the first product surface you customize after generating the starter.</p>
-        </div>
-        <div class="rounded-2xl bg-white/80 px-4 py-3 text-sm shadow-sm">
-          Signed in as <span class="font-semibold text-slate-950">{@current_user["email"]}</span>
-        </div>
-      </div>
-      <<%= @module_name %>.Components.Flash.messages flash={@flash} />
-      <section class="grid gap-4 md:grid-cols-3">
-        <div class="rounded-[1.75rem] border border-black/10 bg-white/90 p-6 shadow-sm">
-          <p class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Active projects</p>
-          <p class="mt-3 text-4xl font-black tracking-tight text-slate-950">{@project_count}</p>
-        </div>
-        <div class="rounded-[1.75rem] border border-black/10 bg-white/90 p-6 shadow-sm">
-          <p class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Latest project</p>
-          <p class="mt-3 text-xl font-semibold text-slate-950">{if @latest_project, do: @latest_project["name"], else: "No projects yet"}</p>
-        </div>
-        <div class="rounded-[1.75rem] border border-black/10 bg-slate-950 p-6 text-white shadow-sm">
-          <p class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Next move</p>
-          <p class="mt-3 text-lg font-semibold">Add billing, invitations, and your first customer-facing workflow.</p>
-        </div>
+    <h1>Projects</h1>
+    <p class="muted">{@current_user["name"]} · {@current_user["email"]}</p>
+    <<%= @module_name %>.Components.Flash.messages flash={@flash} />
+    <div class="workspace">
+      <section class="card">
+        <h2>Active projects <small>{length(@projects)}</small></h2>
+        <form action="/api/create_project" method="post" class="new-project">
+          <input type="text" name="name" aria-label="Project name" placeholder="Project name" minlength="2" required />
+          <select name="plan" aria-label="Project plan">
+            <option value="starter">Starter</option>
+            <option value="growth">Growth</option>
+            <option value="scale">Scale</option>
+          </select>
+          <button class="primary">Create project</button>
+        </form>
+        <p :if={@projects == []} class="muted">No projects yet. Create a project to start adding tasks.</p>
+        <ul>
+          <li :for={project <- @projects}>
+            <a href={"/dashboard?project=#{project["id"]}"} aria-current={if project == @project, do: "page"}>
+              {project["name"]}
+              <small>{String.capitalize(project["plan"])}</small>
+            </a>
+            <form action="/api/archive_project" method="post">
+              <input type="hidden" name="project_id" value={project["id"]} />
+              <button aria-label={"Archive #{project["name"]}"}>Archive</button>
+            </form>
+          </li>
+        </ul>
       </section>
-      <section class="grid gap-6 lg:grid-cols-[0.48fr_0.52fr]">
-        <div class="rounded-[2rem] border border-black/10 bg-white/90 p-8 shadow-sm">
-          <p class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Create project</p>
-          <h2 class="mt-3 text-2xl font-black tracking-tight text-slate-950">Add the next thing you want to ship</h2>
-          <form action="/api/create_project" method="post" class="mt-6 space-y-4">
-            <label class="form-control">
-              <div class="label"><span class="label-text font-medium text-slate-700">Project name</span></div>
-              <input type="text" name="name" placeholder="Weekly revenue dashboard" class="input input-bordered w-full bg-white" />
-            </label>
-            <label class="form-control">
-              <div class="label"><span class="label-text font-medium text-slate-700">Plan</span></div>
-              <select name="plan" class="select select-bordered w-full bg-white">
-                <option value="starter">Starter</option>
-                <option value="growth">Growth</option>
-                <option value="scale">Scale</option>
-              </select>
-            </label>
-            <button type="submit" class="btn btn-primary w-full">Create project</button>
+      <section class="card">
+        <h2>Tasks <small>{@completed}/{length(@tasks)} complete</small></h2>
+        <p :if={!@project} class="muted">Tasks appear here when you have a project.</p>
+        <div :if={@project}>
+          <p>{@project["name"]}</p>
+          <form action="/api/create_task" method="post">
+            <input type="hidden" name="project_id" value={@project["id"]} />
+            <input type="text" name="title" aria-label="Task title" placeholder="Task title" maxlength="200" required />
+            <button class="primary">Add task</button>
           </form>
-        </div>
-        <div class="rounded-[2rem] border border-black/10 bg-white/90 p-8 shadow-sm">
-          <div class="flex items-center justify-between gap-4">
-            <div>
-              <p class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Live projects</p>
-              <h2 class="mt-3 text-2xl font-black tracking-tight text-slate-950">Current workspace list</h2>
-            </div>
-            <span class="rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-stone-600">NexBase</span>
-          </div>
-          <div :if={@projects == []} class="mt-6 rounded-[1.5rem] bg-stone-100 px-5 py-6 text-sm leading-7 text-stone-600">No projects yet. Create one from the form to the left and this list will become your first product workflow.</div>
-          <div :if={@projects != []} class="mt-6 space-y-4">
-            <div :for={project <- @projects} class="rounded-[1.5rem] border border-stone-200 bg-stone-50 px-5 py-4">
-              <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div class="space-y-2">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <h3 class="text-lg font-semibold text-slate-950">{project["name"]}</h3>
-                    <span class="rounded-full bg-slate-900 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-white">{project["plan"]}</span>
-                  </div>
-                  <p class="text-xs uppercase tracking-[0.18em] text-slate-400">Created {project["inserted_at"]}</p>
-                </div>
-                <form action="/api/archive_project" method="post">
-                  <input type="hidden" name="project_id" value={project["id"]} />
-                  <button type="submit" class="btn btn-sm btn-ghost text-rose-600 hover:bg-rose-50">Archive</button>
-                </form>
-              </div>
-            </div>
-          </div>
+          <p :if={@tasks == []} class="muted">No tasks yet. Add the first task for this project.</p>
+          <ul>
+            <li :for={task <- @tasks}>
+              <span :if={task["completed"] == 0}>{task["title"]}</span>
+              <del :if={task["completed"] == 1} class="muted">{task["title"]}</del>
+              <form :if={task["completed"] == 0} action="/api/complete_task" method="post">
+                <input type="hidden" name="project_id" value={@project["id"]} />
+                <input type="hidden" name="task_id" value={task["id"]} />
+                <button aria-label={"Complete #{task["title"]}"}>Complete</button>
+              </form>
+            </li>
+          </ul>
         </div>
       </section>
     </div>

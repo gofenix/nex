@@ -1,0 +1,24 @@
+.counter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 6vw, 40px);
+  min-height: 100dvh;
+}
+.counter output {
+  font-size: 80px;
+  line-height: 1.2;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  min-width: 1.5em;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.counter button {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 24px;
+}

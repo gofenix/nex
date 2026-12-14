@@ -14,7 +14,7 @@ See the [framework contract](NEX_CONTRACT.md) for callback signatures and regist
 The Nex repository is a disciplined monorepo with four top-level concerns:
 
 - Published packages: `framework/`, `installer/`, `nex_base/`
-- First-party apps: `examples/`, `website/`
+- First-party apps: `examples/`, `showcase/`, `website/`
 - Tooling: `scripts/`, `.github/workflows/`
 - Isolated internal assets: `internal/`
 
@@ -22,10 +22,9 @@ The root should not accumulate ad-hoc working directories, archived package snap
 
 ## Examples Gallery
 
-`examples/` is the only public gallery. It contains both:
+The [six examples](examples/) progress from LiveView state and forms through file-based rendering, persistence, PubSub, and a SaaS dashboard. Each app runs from the checkout without external services. Shared CSS and fonts live in `examples/shared/static/`. The [SaaS templates](installer/lib/nex/new/templates/saas/) define the starter demonstrated by Dashboard.
 
-- `:pattern` examples for focused framework capabilities
-- `:app` examples for larger, product-shaped reference apps
+[Best of Elixir](showcase/bestof_ex/) lives outside the learning sequence. The legacy `auth_demo` and `energy_dashboard` apps live under [internal/regression](internal/regression/) for regression testing only.
 
 The gallery metadata lives in `examples/catalog.exs`. That file is the single source of truth for:
 

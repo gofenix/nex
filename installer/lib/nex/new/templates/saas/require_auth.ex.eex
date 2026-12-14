@@ -13,12 +13,19 @@ defmodule <%= @module_name %>.Plugs.RequireAuth do
         path in [[], ["api", "signup"], ["api", "login"]] or
         Enum.any?(@public_prefixes, &List.starts_with?(path, &1))
 
-    if public? or Nex.Session.get(:user_id) do
-      conn
-    else
-      Nex.Flash.put(:error, "Please sign in to continue.")
+    cond do
+      public? or <%= @module_name %>.Accounts.current_user() != nil ->
+        conn
 
-      conn |> put_resp_header("location", "/login") |> send_resp(302, "") |> halt()
+      path == ["api", "projects"] ->
+        conn
+        |> put_resp_content_type("application/json")
+        |> send_resp(401, ~s({"error":"Sign in required."}))
+        |> halt()
+
+      true ->
+        Nex.Flash.put(:error, "Please sign in to continue.")
+        conn |> put_resp_header("location", "/login") |> send_resp(302, "") |> halt()
     end
   end
 end
