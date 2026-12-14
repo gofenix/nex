@@ -15,6 +15,7 @@ These changes are available in source only. Hex packages at version 0.5.1 do not
 
 ### Other changes
 
+- Cover synchronized SSE events and timed LiveView updates in the framework endpoint tests.
 - Add opt-in Mnesia replication for page and session state with a majority of replicas required for reads and writes.
 - Check handler signatures, guards, aliases, and render patterns across function clauses.
 - Preserve flash messages during concurrent requests.

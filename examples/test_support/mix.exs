@@ -21,7 +21,6 @@ defmodule NexExamplesTestSupport.MixProject do
     [
       {:floki, "~> 0.37"},
       {:jason, "~> 1.4"},
-      {:mint, "~> 1.7"},
       {:req, "~> 0.5.15"},
       {:websockex, "~> 0.5.1"}
     ]

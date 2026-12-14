@@ -15,7 +15,7 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/):
 - **English Only**: All code, comments, docs, commits in English
 - **Changelog First**: Update changelog before any framework change
 - **No Config Files**: Use `.env` only, never `config/*.exs`
-- **Cursor Rules**: If project has `.cursorrules`, follow it (see `bestof_ex/.cursorrules`)
+- **Cursor Rules**: If project has `.cursorrules`, follow it (see `showcase/bestof_ex/.cursorrules`)
 
 ---
 

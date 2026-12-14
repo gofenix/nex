@@ -34,7 +34,10 @@ files =
 
         "mix.exs" ->
           contents
-          |> String.replace(~r/{:nex_core, "~> [^"]+"}/, ~s({:nex_core, path: "../../framework"}))
+          |> String.replace(
+            ~r/{:nex_core, "~> [^"]+"}/,
+            ~s({:nex_core, path: "../../framework"}, {:nex_examples_test_support, path: "../test_support", only: :test, runtime: false})
+          )
           |> String.replace(~r/{:nex_base, "~> [^"]+"}/, ~s({:nex_base, path: "../../nex_base"}))
 
         "README.md" ->

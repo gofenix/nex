@@ -28,6 +28,65 @@ defmodule Nex.LiveEndpointTest do
     def increment(state), do: %{count: state.count + 1}
   end
 
+  defmodule Api.Readings do
+    use Nex
+
+    def sample(0), do: %{price: "45.00", time: "12:00:00 UTC", data_points: "0"}
+    def sample(1), do: %{price: "45.01", time: "12:00:01 UTC", data_points: "1"}
+
+    def get(_req) do
+      Nex.stream(fn emit ->
+        emit_sample(emit, 0)
+        send(__MODULE__, {:waiting, self()})
+
+        receive do
+          :advance -> emit_sample(emit, 1)
+        after
+          3000 -> raise "client did not receive the first reading"
+        end
+      end)
+    end
+
+    defp emit_sample(emit, tick) do
+      for field <- [:price, :time, :data_points] do
+        emit.(%{event: Atom.to_string(field), data: Map.fetch!(sample(tick), field)})
+      end
+    end
+  end
+
+  defmodule Pages.Readings do
+    use Nex.Page
+    alias Nex.LiveEndpointTest.Api.Readings
+
+    @impl true
+    def mount(_params, _session, socket) do
+      if connected?(socket), do: Process.send_after(self(), :tick, 50)
+      {:ok, assign(socket, Map.put(Readings.sample(0), :title, "Readings"))}
+    end
+
+    @impl true
+    def handle_info(:tick, socket), do: {:noreply, assign(socket, Readings.sample(1))}
+
+    def render() do
+      ~H"""
+      <main><span>{@price}</span><time>{@time}</time><output>{@data_points}</output></main>
+      """
+    end
+  end
+
+  defmodule Client do
+    use WebSockex
+
+    @impl true
+    def handle_frame({:text, message}, owner) do
+      send(owner, {:frame, Jason.decode!(message)})
+      {:ok, owner}
+    end
+
+    @impl true
+    def handle_cast(:close, owner), do: {:close, owner}
+  end
+
   @moduletag :tmp_dir
   setup %{tmp_dir: src} = context do
     previous_origin = System.get_env("NEX_LIVE_ORIGIN")
@@ -57,6 +116,99 @@ defmodule Nex.LiveEndpointTest do
     )
 
     :ok
+  end
+
+  test "SSE and a timed LiveView push deliver the same ordered readings", %{tmp_dir: src} do
+    File.mkdir_p!(Path.join(src, "api"))
+
+    File.write!(
+      Path.join(src, "api/readings.ex"),
+      "defmodule #{inspect(Api.Readings)} do\n use Nex\n def get(_req), do: :ok\nend"
+    )
+
+    File.write!(
+      Path.join(src, "pages/readings.ex"),
+      "defmodule #{inspect(Pages.Readings)} do\n use Nex.Page\nend"
+    )
+
+    Nex.RouteDiscovery.clear_cache()
+
+    listener = start_supervised!({Bandit, plug: Nex.Endpoint, ip: {127, 0, 0, 1}, port: 0})
+    {:ok, {_, port}} = ThousandIsland.listener_info(listener)
+    root = "http://127.0.0.1:#{port}"
+    Process.register(self(), Api.Readings)
+    {:ok, conn} = Mint.HTTP1.connect(:http, "127.0.0.1", port, mode: :passive)
+    {:ok, conn, ref} = Mint.HTTP1.request(conn, "GET", "/api/readings", [], nil)
+    assert_receive {:waiting, producer}, 3000
+
+    # The server cannot finish the response until the client sees a complete first batch.
+    {conn, headers, first} = receive_until(conn, ref, :batch)
+    assert {"content-type", "text/event-stream; charset=utf-8"} in headers
+
+    assert first == """
+           event: price
+           data: 45.00
+
+           event: time
+           data: 12:00:00 UTC
+
+           event: data_points
+           data: 0
+
+           """
+
+    send(producer, :advance)
+
+    {conn, _, second} = receive_until(conn, ref, :done)
+
+    assert second == """
+           event: price
+           data: 45.01
+
+           event: time
+           data: 12:00:01 UTC
+
+           event: data_points
+           data: 1
+
+           """
+
+    {:ok, conn, ref} = Mint.HTTP1.request(conn, "GET", "/readings", [], nil)
+    {conn, headers, html} = receive_until(conn, ref, :done)
+    Mint.HTTP1.close(conn)
+    assert html =~ "<main><span>45.00</span><time>12:00:00 UTC</time><output>0</output></main>"
+    [_, csrf] = Regex.run(~r/data-csrf="([^"]+)"/, html)
+    [_, id] = Regex.run(~r/id="(phx-[^"]+)"/, html)
+    [_, session] = Regex.run(~r/data-phx-session="([^"]+)"/, html)
+    [_, static] = Regex.run(~r/data-phx-static="([^"]+)"/, html)
+    cookies = for {"set-cookie", value} <- headers, do: hd(String.split(value, ";"))
+    params = %{"_csrf_token" => csrf, "_mounts" => 0}
+    query = URI.encode_query(Map.put(params, "vsn", "2.0.0"))
+    url = "ws://127.0.0.1:#{port}/nex/live/websocket?#{query}"
+    opts = [extra_headers: [{"origin", root}, {"cookie", Enum.join(cookies, "; ")}]]
+    {:ok, client} = WebSockex.start_link(url, Client, self(), opts)
+    topic = "lv:" <> id
+    payload = %{session: session, static: static, params: params, url: root <> "/readings"}
+    join = Jason.encode!(["1", "1", topic, "phx_join", payload])
+    :ok = WebSockex.send_frame(client, {:text, join})
+    assert_receive {:frame, ["1", "1", ^topic, "phx_reply", %{"status" => "ok"}]}, 3000
+    assert_receive {:frame, [_, _, ^topic, "diff", diff]}, 3000
+    assert %{"0" => "45.01", "1" => "12:00:01 UTC", "2" => "1"} = diff
+    WebSockex.cast(client, :close)
+  end
+
+  defp receive_until(conn, ref, goal, headers \\ [], body \\ "") do
+    {:ok, conn, parts} = Mint.HTTP1.recv(conn, 0, 2000)
+    for {:status, ^ref, status} <- parts, do: assert(status == 200)
+    headers = headers ++ for({:headers, ^ref, fields} <- parts, field <- fields, do: field)
+    body = body <> for({:data, ^ref, data} <- parts, into: "", do: data)
+    done = {:done, ref} in parts
+
+    if goal == :batch, do: refute(done)
+
+    if done or (goal == :batch and length(String.split(body, "\n\n")) == 4),
+      do: {conn, headers, body},
+      else: receive_until(conn, ref, goal, headers, body)
   end
 
   test "the default origin follows the current connection" do

@@ -19,6 +19,7 @@ defmodule Dashboard.MixProject do
   defp deps do
     [
       {:nex_core, path: "../../framework"},
+      {:nex_examples_test_support, path: "../test_support", only: :test, runtime: false},
       {:nex_base, path: "../../nex_base"},
       {:ecto_sqlite3, "~> 0.17"},
       {:pbkdf2_elixir, "~> 2.3"}

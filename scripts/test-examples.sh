@@ -28,4 +28,11 @@ for project in "${EXAMPLES[@]}"; do
 done
 
 echo ""
+echo "=== Testing SSE and LiveView over HTTP ==="
+(
+  cd "$ROOT_DIR/framework"
+  MIX_ENV=test mix deps.get --only test
+  mix test test/nex/live_endpoint_test.exs
+)
+
 echo "=== All example tests passed ==="

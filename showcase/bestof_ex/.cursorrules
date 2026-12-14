@@ -1,0 +1,3 @@
+Follow the local AGENTS.md for Best of Elixir.
+Use Nex file routes, native links and GET forms for browsing and search.
+Keep database access in NexBase and bind user input as query parameters.

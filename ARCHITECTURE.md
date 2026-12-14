@@ -11,12 +11,11 @@ See the [framework contract](NEX_CONTRACT.md) for callback signatures and regist
 
 ## Root Layout
 
-The Nex repository is a disciplined monorepo with four top-level concerns:
+The Nex monorepo has three top-level concerns:
 
 - Published packages: `framework/`, `installer/`, `nex_base/`
 - First-party apps: `examples/`, `showcase/`, `website/`
 - Tooling: `scripts/`, `.github/workflows/`
-- Isolated internal assets: `internal/`
 
 The root should not accumulate ad-hoc working directories, archived package snapshots, or agent scratch space.
 
@@ -24,7 +23,7 @@ The root should not accumulate ad-hoc working directories, archived package snap
 
 The [six examples](examples/) progress from LiveView state and forms through file-based rendering, persistence, PubSub, and a SaaS dashboard. Each app runs from the checkout without external services. Shared CSS and fonts live in `examples/shared/static/`. The [SaaS templates](installer/lib/nex/new/templates/saas/) define the starter demonstrated by Dashboard.
 
-[Best of Elixir](showcase/bestof_ex/) lives outside the learning sequence. The legacy `auth_demo` and `energy_dashboard` apps live under [internal/regression](internal/regression/) for regression testing only.
+[Best of Elixir](showcase/bestof_ex/) lives outside the learning sequence. The example test script and CI matrix include this showcase alongside the six examples. Dashboard tests cover authentication, and the framework tests cover synchronized SSE and LiveView updates.
 
 The gallery metadata lives in `examples/catalog.exs`. That file is the single source of truth for:
 
@@ -50,22 +49,10 @@ Shared test helpers live in `examples/test_support/`. The shared layer may provi
 
 Public documentation and article content belongs under `website/priv/docs/` or `website/priv/content/`.
 
-## Internal Assets
-
-`internal/` is the only allowed home for versioned assets that are not part of the public product surface, such as:
-
-- agent instructions
-- editor rule files
-- workflow notes
-- operational playbooks
-
-Those files should not live under `examples/` or `website/`.
-
 ## Structural Guardrails
 
 The repository should not contain:
 
-- `showcase/`
 - root `e2e/`
 - `.sisyphus/`
 - archived package snapshots such as `nex_base-0.x.y/`

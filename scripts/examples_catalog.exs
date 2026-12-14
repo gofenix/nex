@@ -12,7 +12,7 @@ end
 
 test_paths =
   Enum.map(filter_entries.(:test), &"examples/#{&1.slug}") ++
-    ~w(showcase/bestof_ex internal/regression/auth_demo internal/regression/energy_dashboard)
+    ["showcase/bestof_ex"]
 
 render_matrix = fn paths ->
   paths

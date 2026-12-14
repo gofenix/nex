@@ -52,12 +52,13 @@ end)
 files_to_scan =
   paths
   |> String.split(<<0>>, trim: true)
-  |> Enum.reject(&(&1 == "scripts/check-structure.sh"))
+  # Website tests intentionally request invalid demo slugs to exercise 404 handling.
+  |> Enum.reject(&(&1 == "scripts/check-structure.sh" or String.starts_with?(&1, "website/test/")))
   |> Enum.map(&Path.join(root, &1))
   |> Enum.filter(&File.regular?/1)
 
 allowed_non_examples = MapSet.new(["catalog", "test_support", "shared"])
-pattern = ~r/examples\/([a-zA-Z0-9_]+)/
+pattern = ~r/\bexamples\/([a-zA-Z0-9_]+)/
 
 Enum.each(files_to_scan, fn file ->
   Regex.scan(pattern, File.read!(file), capture: :all_but_first)

@@ -31,6 +31,8 @@ defmodule Nex.MixProject do
       {:jason, "~> 1.4"},
       {:dotenvy, "~> 0.9"},
       {:file_system, "~> 1.0"},
+      {:mint, "~> 1.7", only: :test},
+      {:websockex, "~> 0.5.1", only: :test},
       {:ex_doc, ">= 0.0.0", only: :dev, runtime: false}
     ]
   end

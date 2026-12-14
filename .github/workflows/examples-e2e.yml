@@ -59,3 +59,22 @@ jobs:
           name: example-tests-${{ matrix.name }}
           path: ${{ matrix.cwd }}/tmp/test_artifacts
           if-no-files-found: ignore
+
+  streaming-e2e:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: framework
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: "1.19.4"
+          otp-version: "28.1.2"
+      - name: Install test dependencies
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
+          MIX_ENV=test mix deps.get --only test
+      - name: Test SSE and LiveView over HTTP
+        run: mix test test/nex/live_endpoint_test.exs

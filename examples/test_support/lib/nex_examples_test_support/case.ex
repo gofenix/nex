@@ -18,7 +18,6 @@ defmodule NexExamplesTestSupport.Case do
         ExampleServer,
         Fixtures,
         HTTP,
-        SSE,
         WebSocketClient
       }
 
