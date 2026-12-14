@@ -59,10 +59,12 @@ jobs:
           mix local.rebar --force
           mix deps.get
       - name: Install Linux file watcher for live reload
-        if: matrix.project == 'framework' || matrix.project == 'installer'
+        if: matrix.project == 'framework'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y inotify-tools
+          test -f /etc/apt/sources.list.d/ubuntu.sources
+          sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${sources[@]}" update
+          sudo apt-get "${sources[@]}" install -y inotify-tools
       - if: matrix.project != 'installer'
         run: mix test --warnings-as-errors
       - if: matrix.project == 'installer'
@@ -89,12 +91,6 @@ jobs:
         with:
           elixir-version: ${{ env.ELIXIR_VERSION }}
           otp-version: ${{ env.OTP_VERSION }}
-      # Counter exercises development startup without a file watcher.
-      - name: Install Linux file watcher for live reload
-        if: matrix.name != 'counter'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y inotify-tools
       - working-directory: ${{ matrix.cwd }}
         run: |
           mix local.hex --force
