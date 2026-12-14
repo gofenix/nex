@@ -15,11 +15,11 @@ concurrency:
 
 env:
   ELIXIR_VERSION: "1.19.4"
-  OTP_VERSION: "28.1.2"
+  OTP_VERSION: "28.5.0.9"
 
 jobs:
   repository:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.catalog.outputs.matrix }}
@@ -37,7 +37,7 @@ jobs:
         run: elixir scripts/examples_catalog.exs matrix >> "$GITHUB_OUTPUT"
 
   projects:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -71,7 +71,7 @@ jobs:
 
   examples:
     needs: repository
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -99,7 +99,7 @@ jobs:
           if-no-files-found: ignore
 
   packages:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
