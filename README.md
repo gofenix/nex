@@ -8,7 +8,7 @@
 
 ## Run the counter
 
-Install Git and Elixir 1.18 or later. On a fresh Mix installation, run `mix local.hex` and `mix local.rebar` first.
+Install Git and Elixir 1.18 or later. On a fresh Mix installation, run `mix local.hex` and `mix local.rebar` first. On Linux, install `inotify-tools` for live reload (`sudo apt install inotify-tools` on Ubuntu or Debian).
 
 ```sh
 git clone https://github.com/gofenix/nex.git

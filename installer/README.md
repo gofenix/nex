@@ -4,7 +4,7 @@ Generate a Nex application with file-based routing and a local development serve
 
 ## Create a project from source
 
-Install Git and Elixir 1.18 or later. Run `mix local.hex` and `mix local.rebar` if you do not have Hex and Rebar yet.
+Install Git and Elixir 1.18 or later. Run `mix local.hex` and `mix local.rebar` if you do not have Hex and Rebar yet. On Linux, install `inotify-tools` for live reload (`sudo apt install inotify-tools` on Ubuntu or Debian).
 
 ```sh
 git clone https://github.com/gofenix/nex.git

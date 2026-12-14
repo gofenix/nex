@@ -1,6 +1,6 @@
 # Installation
 
-The LiveView guides use the Nex source checkout. Install Git and Elixir 1.18 or later with Mix. Check the installation with `elixir --version` and `mix --version`. If you need Hex and Rebar, run `mix local.hex` and `mix local.rebar` first.
+The LiveView guides use the Nex source checkout. Install Git and Elixir 1.18 or later with Mix. Check the installation with `elixir --version` and `mix --version`. If you need Hex and Rebar, run `mix local.hex` and `mix local.rebar` first. On Linux, install `inotify-tools` for live reload (`sudo apt install inotify-tools` on Ubuntu or Debian).
 
 ## Create a LiveView project
 

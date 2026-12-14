@@ -25,7 +25,7 @@ if grep -q . < <(find "$ROOT_DIR/examples" \
   fail "examples/ still contains internal-only agent or editor metadata"
 fi
 
-ROOT_DIR="$ROOT_DIR" elixir /dev/stdin <<'EOF'
+ROOT_DIR="$ROOT_DIR" elixir -e 'Code.eval_string(IO.read(:stdio, :eof))' <<'EOF'
 root = System.fetch_env!("ROOT_DIR")
 catalog = Path.join(root, "examples/catalog.exs") |> Code.eval_file() |> elem(0)
 
