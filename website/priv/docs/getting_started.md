@@ -1,21 +1,34 @@
 # Installation
 
-The LiveView guides follow the source checkout. Use the counter project to try them without installing a generator or changing a dependency.
+The LiveView guides use the Nex source checkout. Install Git and Elixir 1.18 or later with Mix. Check the installation with `elixir --version` and `mix --version`. If you need Hex and Rebar, run `mix local.hex` and `mix local.rebar` first.
 
-## Run LiveView from the checkout
-
-Install Git and Elixir 1.18 or later with Mix. Check the installation with `elixir --version` and `mix --version`. If this is your first Mix project, accept the prompts to install Hex and Rebar.
+## Create a LiveView project
 
 ```sh
 git clone https://github.com/gofenix/nex.git
-cd nex/examples/counter
+cd nex
+bash scripts/install_dev.sh my_app --path ..
+cd ../my_app
+mix nex.dev
+```
+
+Open [localhost:4000](http://localhost:4000). Click **Increment** twice to reach 2, then **Reset** to return to 0.
+
+The script creates `my_app` beside the checkout, installs project dependencies and leaves your Mix archives untouched. Keep the checkout in place. The generated project uses a relative path to its framework code. For accounts, SQLite and a protected dashboard, add `--starter saas` to the generation command.
+
+<a id="counter-example"></a>
+
+## Run an existing example
+
+From the repository root, run these commands to try the counter without generating a project.
+
+```sh
+cd examples/counter
 mix deps.get
 mix nex.dev
 ```
 
-If you already have the repository, start in `examples/counter` and run the last two commands. Open [localhost:4000](http://localhost:4000). Press **+** twice, then **−** once. The counter should read 1.
-
-The example depends on `../../framework` in the same checkout. Its application module is `Counter`. Where other guides use `MyApp`, substitute the module name from your own project.
+The tutorials use the `Counter` module from this example. If you generated `my_app`, stay in that project and replace `Counter` with `MyApp` throughout the tutorials.
 
 Continue with [your first page](/docs/tutorial_01_first_page) or [try the counter online](/examples/counter).
 

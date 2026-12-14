@@ -12,6 +12,7 @@ defmodule Nex.MixProject do
       elixirc_options: [no_warn_undefined: [:mnesia]],
       description: "A minimalist Elixir web framework powered by Phoenix LiveView",
       package: package(),
+      docs: [main: "readme", extras: ["README.md"]],
       test_ignore_filters: [~r{\Atest/fixtures/}, ~r{_helper\.exs\z}],
       test_coverage: [summary: [threshold: 0]]
     ]
@@ -42,7 +43,7 @@ defmodule Nex.MixProject do
       maintainers: ["fenix"],
       licenses: ["MIT"],
       links: %{"GitHub" => "https://github.com/gofenix/nex"},
-      files: ~w(lib mix.exs README.md CHANGELOG.md VERSION)
+      files: ~w(lib mix.exs LICENSE README.md CHANGELOG.md VERSION)
     ]
   end
 end

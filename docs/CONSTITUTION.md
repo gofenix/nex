@@ -22,7 +22,7 @@ Ship working software. Good enough is often better than perfect but never shippe
 ## Article II: AI Agent Principles
 
 ### Section 2.1: Scope of Authority
-AI agents may propose, draft, and refactor code within the boundaries established in `AGENTS.md`. Agents must not:
+AI agents may propose, draft, and refactor code within the boundaries established in [AGENTS.md](../AGENTS.md). Agents must not:
 - Merge code without human approval
 - Modify production credentials or security configurations
 - Alter the fundamental architecture without explicit authorization
@@ -36,7 +36,7 @@ Every significant change must be accompanied by a clear explanation of:
 - Tests added or modified to verify correctness
 
 ### Section 2.3: Changelog Discipline
-Per `AGENTS.md` Principle 1, no framework modification is complete until the changelog reflects the change. This is not optional—it is a constitutional requirement.
+Update the changelog before making framework changes, as required by [AGENTS.md](../AGENTS.md).
 
 ### Section 2.4: Proposal Before Action
 For changes that affect:
@@ -65,14 +65,14 @@ Agents must propose the change and receive explicit approval before implementati
 Breaking changes require:
 - A migration guide
 - Deprecation warnings (where applicable)
-- Version bump following the rules in `VERSIONING.md`
+- Version bump following the rules in [VERSIONING.md](VERSIONING.md)
 
 ---
 
 ## Article IV: Communication Standards
 
 ### Section 4.1: Commit Messages
-Per `AGENTS.md`, all commits follow Conventional Commits format:
+Per [AGENTS.md](../AGENTS.md), all commits follow Conventional Commits format:
 - `<type>(<scope>): <subject>`
 - Subject is 50 characters or fewer
 - Written in imperative mood

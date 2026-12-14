@@ -21,7 +21,9 @@ defmodule Nex.New.Legacy do
       when starter in [:basic, :saas] and is_boolean(deps_installed) do
     {title, starter_note} =
       case starter do
-        :basic -> {"Project created successfully!", ""}
+        :basic ->
+          {"Project created successfully!", ""}
+
         :saas ->
           {"SaaS starter created successfully!",
            "The starter will bootstrap its SQLite schema on first run.\n"}
@@ -32,7 +34,7 @@ defmodule Nex.New.Legacy do
 
     """
 
-    ✅ #{title}
+    #{title}
     #{deps_note}
     Next steps:
 

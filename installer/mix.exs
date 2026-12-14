@@ -10,6 +10,7 @@ defmodule NexNew.MixProject do
       deps: deps(),
       description: "Nex project generator",
       package: package(),
+      docs: [main: "readme", extras: ["README.md"]],
       test_coverage: [summary: [threshold: 0]]
     ]
   end
@@ -30,7 +31,7 @@ defmodule NexNew.MixProject do
       maintainers: ["fenix"],
       licenses: ["MIT"],
       links: %{"GitHub" => "https://github.com/gofenix/nex"},
-      files: ~w(lib mix.exs README.md VERSION)
+      files: ~w(lib mix.exs LICENSE README.md VERSION)
     ]
   end
 end

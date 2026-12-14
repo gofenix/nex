@@ -382,7 +382,7 @@ defmodule NexBaseTest do
       assert conn.name != nil
       assert conn.adapter == :postgres
       assert conn.repo_module == NexBase.Repo.Postgres
-      assert conn.repo_config != nil
+      assert Keyword.keyword?(conn.repo_config)
     end
 
     test "Conn struct can be pattern matched" do
@@ -435,7 +435,7 @@ defmodule NexBaseTest do
     end
 
     test "sql/3 exists with conn" do
-      conn = NexBase.init(url: "sqlite::memory:")
+      Code.ensure_loaded!(NexBase)
       assert function_exported?(NexBase, :sql, 3)
     end
 
@@ -459,7 +459,7 @@ defmodule NexBaseTest do
   describe "run with SQLite" do
     test "run select attempts to execute" do
       conn = NexBase.init(url: "sqlite::memory:")
-      result = NexBase.from("users") |> NexBase.run()
+      result = conn |> NexBase.from("users") |> NexBase.run()
       assert is_tuple(result)
     end
 
@@ -625,7 +625,7 @@ defmodule NexBaseTest do
       assert op in [:plfts, :fts, :phfts, :wfts]
 
       q2 = NexBase.from("posts") |> NexBase.fts(:body, "elixir phoenix", "simple")
-      assert {op2, {_col2, cfg2}, _q2} = hd(q2.filters)
+      assert {:fts, {_col2, cfg2}, _q2} = hd(q2.filters)
       assert cfg2 == "simple"
     end
 

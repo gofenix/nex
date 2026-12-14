@@ -4,12 +4,14 @@ defmodule Nex.New.Template do
   require EEx
 
   @common [
+    {"test/test_helper.exs", "test_helper.exs"},
     {"mix.exs", "mix.exs"},
     {"src/application.ex", "application.ex"},
     {"src/pages/_app.ex", "_app.ex"},
     {"src/pages/_document.ex", "_document.ex"}
   ]
   @basic [
+    {"test/counter_test.exs", "basic/counter_test.exs"},
     {"src/pages/index.ex", "basic/index.ex"},
     {"priv/static/starter.css", "basic/starter.css"},
     {"src/api/hello.ex", "basic/hello.ex"},
@@ -37,7 +39,6 @@ defmodule Nex.New.Template do
     {"src/api/logout.ex", "saas/logout.ex"},
     {"src/api/create_project.ex", "saas/project.ex", %{operation: "create_project"}},
     {"src/api/archive_project.ex", "saas/project.ex", %{operation: "archive_project"}},
-    {"test/test_helper.exs", "saas/test_helper.exs"},
     {"test/workspace_test.exs", "saas/workspace_test.exs"},
     {"db/.gitkeep", nil}
   ]
@@ -62,7 +63,7 @@ defmodule Nex.New.Template do
     if file do
       template = Path.join([__DIR__, "templates", file <> ".eex"])
       @external_resource template
-      if file in ~w(saas/test_helper.exs .gitignore .dockerignore .formatter.exs openai.yaml saas/workspace.css basic/starter.css) do
+      if file in ~w(test_helper.exs .gitignore .dockerignore .formatter.exs openai.yaml saas/workspace.css basic/starter.css) do
         defp render(unquote(file), _assigns), do: unquote(File.read!(template))
       else
         name = String.to_atom(file)
@@ -101,6 +102,7 @@ defmodule Nex.New.Template do
     assigns =
       Map.merge(assigns, %{
         saas?: starter == :saas,
+        local: assigns[:local],
         version: Legacy.nex_core_version(),
         database_url: "sqlite://db/#{assigns.app_name}_dev.db"
       })

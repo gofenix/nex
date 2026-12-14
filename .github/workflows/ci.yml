@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  ELIXIR_VERSION: "1.19.4"
+  OTP_VERSION: "28.1.2"
+
+jobs:
+  repository:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.catalog.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+          otp-version: ${{ env.OTP_VERSION }}
+      - run: ./scripts/check-structure.sh
+      - name: Build the example matrix
+        id: catalog
+        run: elixir scripts/examples_catalog.exs matrix >> "$GITHUB_OUTPUT"
+
+  projects:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [framework, nex_base, installer, website]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+          otp-version: ${{ env.OTP_VERSION }}
+      - run: |
+          mix local.hex --force
+          mix local.rebar --force
+          mix deps.get
+      - if: matrix.project != 'installer'
+        run: mix test --warnings-as-errors
+      - if: matrix.project == 'installer'
+        run: |
+          mix run sync_dashboard.exs --check
+          mix test --warnings-as-errors --include e2e_server
+      - if: matrix.project == 'website'
+        run: |
+          mix nex.check
+          MIX_ENV=prod mix nex.build
+
+  examples:
+    needs: repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.repository.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+          otp-version: ${{ env.OTP_VERSION }}
+      - working-directory: ${{ matrix.cwd }}
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
+          mix deps.get
+          mix test --warnings-as-errors
+      - name: Upload example test artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: example-tests-${{ matrix.name }}
+          path: ${{ matrix.cwd }}/tmp/test_artifacts
+          if-no-files-found: ignore
+
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+          otp-version: ${{ env.OTP_VERSION }}
+      - name: Build and boot both starters from local Hex packages
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
+          ./scripts/test-packages.sh
+      - name: Smoke-test the generated Docker image
+        run: ./scripts/test-docker.sh

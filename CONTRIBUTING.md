@@ -1,66 +1,33 @@
 # Contributing to Nex
 
-Thanks for your interest in contributing to Nex.
+Start with the [quick start](README.md#run-the-counter) and the [architecture overview](docs/ARCHITECTURE.md). Each package and application has its own Mix project. Use English for code, comments, documentation and commits.
 
-## Before You Start
+## Make a change
 
-Please read these files first:
+1. Describe the problem with a small example. For a bug, add a test that reproduces it. For a new API, show the proposed calling code.
+2. Before a framework change, add an unreleased changelog entry. Keep public behavior aligned with the [framework contract](NEX_CONTRACT.md). Include migration steps for breaking changes.
+3. Test the affected project. For example, run these commands from the repository root for framework changes.
 
-- `README.md`
-- `AGENTS.md`
-- `CONSTITUTION.md`
-- `VERSIONING.md`
-- `CHANGELOG.md`
+```sh
+cd framework
+mix deps.get
+mix test --warnings-as-errors
+```
 
-## Ground Rules
+## Check related projects
 
-- Use English for code, comments, docs, commits, and pull requests
-- Follow Conventional Commits: `<type>(<scope>): <subject>`
-- Keep subjects imperative and 50 characters or fewer
-- Do not introduce breaking changes without documentation and a migration path
-- Do not add credentials or secrets to the repository
-- Prefer small, focused pull requests over broad refactors
+Run the relevant checks from the repository root. For the installer, run `mix deps.get` inside `installer/` first.
 
-## Development Expectations
+| Change | Command |
+| --- | --- |
+| Repository structure or documentation | `bash scripts/check-structure.sh` |
+| Example apps and shared interaction behavior | `bash scripts/test-examples.sh` |
+| Dashboard and SaaS templates | `(cd installer && mix run sync_dashboard.exs --check)` |
+| Generator and starter apps | `(cd installer && mix test --include e2e_server)` |
+| Local Hex archives and standalone releases | `bash scripts/test-packages.sh` |
 
-### For framework or package changes
+## Open a pull request
 
-- Update the changelog before modifying framework behavior
-- Keep public API changes clearly documented
-- Add or update examples when they improve comprehension
-- Preserve backward compatibility where possible
+Keep the change focused. Use an imperative Conventional Commit subject of at most 50 characters, such as `fix(router): preserve repeated query keys`. Include reproduction steps, test results and any remaining risks. For UI changes, include screenshots of the affected interaction.
 
-## Pull Request Checklist
-
-Before opening a pull request, make sure you have:
-
-- Explained the problem being solved
-- Described the chosen approach and any trade-offs
-- Listed how to review or validate the change
-- Updated docs if public behavior changed
-- Updated the changelog if the change affects framework behavior
-
-## Reporting Bugs
-
-A good bug report includes:
-
-- Package or directory affected
-- Expected behavior
-- Actual behavior
-- Reproduction steps
-- Relevant logs, screenshots, or code snippets
-
-## Feature Requests
-
-Please explain:
-
-- The use case
-- Why the current behavior is insufficient
-- Why the proposed change fits the philosophy of the project
-- Whether the request fits the philosophy of the project
-
-## Security
-
-Do not open public issues for security vulnerabilities.
-
-Please follow the private disclosure process in `SECURITY.md`.
+[Project principles](docs/CONSTITUTION.md) · [Agent instructions](AGENTS.md) · [Versioning](docs/VERSIONING.md) · [Private security reports](SECURITY.md)

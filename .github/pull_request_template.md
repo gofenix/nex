@@ -1,27 +1,15 @@
-## Summary
+## What changed and why?
 
-Describe the change in one or two paragraphs.
+Link the relevant issue and explain the user-visible outcome.
 
-## Problem
+## How to verify
 
-What problem does this pull request solve?
+List the exact commands, routes or interactions you tested and their results. Mention any checks you could not run. For UI changes, include screenshots of the affected flow.
 
-## Changes
+## Compatibility
 
-- 
-- 
-- 
+Describe risks, migration steps and any changes to public APIs, templates or deployment settings.
 
-## How to Review
-
-Explain how a reviewer should validate this change.
-
-## Risks and Trade-offs
-
-List any notable side effects, migrations, or compatibility concerns.
-
-## Documentation
-
-- [ ] No docs change needed
-- [ ] Docs updated
-- [ ] Changelog updated
+- [ ] Added or updated tests for changed behavior.
+- [ ] Updated relevant documentation and changelog entries.
+- [ ] Removed secrets and personal data from fixtures, logs and screenshots.

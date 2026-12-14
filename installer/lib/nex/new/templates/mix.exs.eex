@@ -12,10 +12,12 @@ defmodule <%= @module_name %>.MixProject do
     [extra_applications: [:logger<%= if @saas?, do: ", :crypto" %>], mod: {<%= @module_name %>.Application, []}]
   end
 
-  defp deps do
+  defp deps do<%= if @local do %>
+    checkout = System.get_env("NEX_CHECKOUT", <%= inspect(@local) %>)
+<% end %>
     [
-      {:nex_core, "~> <%= @version %>"}<%= if @saas? do %>,
-      {:nex_base, "~> <%= @version %>"},
+      <%= if @local do %>{:nex_core, path: Path.join(checkout, "framework")}<% else %>{:nex_core, "~> <%= @version %>"}<% end %><%= if @saas? do %>,
+      <%= if @local do %>{:nex_base, path: Path.join(checkout, "nex_base")}<% else %>{:nex_base, "~> <%= @version %>"}<% end %>,
       {:ecto_sqlite3, "~> 0.17"},
       {:pbkdf2_elixir, "~> 2.3"}<% end %>
     ]

@@ -7,9 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Generate LiveView projects straight from a source checkout with local package paths and no changes to installed archives.
+- Include tests for the counter and JSON API in the basic starter.
 - Ship local Geist fonts and styles in both starters.
 - Add project tasks, profile settings and a session-protected projects API to the SaaS starter.
-
 - Generate a LiveView counter and native CSRF-protected POST forms.
 - Prevent browser favicon requests from adding a sign-in warning to the SaaS signup page.
 

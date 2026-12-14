@@ -6,7 +6,7 @@ tmp=$(mktemp -d /tmp/nex-packages.XXXXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-unset MIX_BUILD_PATH MIX_DEPS_PATH MIX_PATH MIX_EXS HEX_API_KEY
+unset NEX_CHECKOUT MIX_BUILD_PATH MIX_DEPS_PATH MIX_PATH MIX_EXS HEX_API_KEY
 export MIX_ENV=prod NEX_NEW_SKIP_DEPS=1
 archives=${MIX_ARCHIVES:-${MIX_HOME:-$HOME/.mix}/archives}
 export MIX_ARCHIVES="$tmp/archives"
@@ -37,27 +37,29 @@ PY
 }
 
 pack installer nex_new
-pack framework nex_core
+pack framework framework
 pack nex_base nex_base
 (cd nex_new && mix archive.build && mix archive.install --force ./nex_new-*.ez)
 
+if [[ $(cat "$root/installer/VERSION") == 0.5.1 ]]; then
+  if (cd "$root" && mix nex.new unsupported --path "$tmp") > "$tmp/guard.log" 2>&1; then
+    echo 'Expected this development archive to reject the incompatible Hex version.' >&2
+    exit 1
+  fi
+  grep -F -- '--local PATH' "$tmp/guard.log"
+  test ! -e "$tmp/unsupported"
+fi
+
 for starter in basic saas; do
   app="package_$starter"
-  mix nex.new "$app" --starter "$starter"
+  mix nex.new "$app" --starter "$starter" --local "$PWD"
   (
     cd "$app"
-    deps=(nex_core)
-    if [[ $starter == saas ]]; then deps+=(nex_base); fi
-    for dep in "${deps[@]}"; do
-      sed -E "s|\\{:$dep, \"~> [^\"]+\"\\}|{:$dep, path: \"../$dep\"}|" mix.exs > mix.local
-      mv mix.local mix.exs
-      grep -F "{:$dep, path: \"../$dep\"}" mix.exs
-    done
     mix deps.get --only prod
     mix compile
-    mix nex.check --json > check.json
+    mix 'do' loadpaths --no-compile + nex.check --json > check.json
     mix nex.build
-    mix nex.routes --json > routes.json
+    mix 'do' loadpaths --no-compile + nex.routes --json > routes.json
     python3 - "$starter" <<'PY'
 import json, sys
 check, routes = [json.load(open(name + ".json")) for name in ("check", "routes")]

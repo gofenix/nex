@@ -1,0 +1,19 @@
+defmodule <%= @module_name %>.CounterTest do
+  use ExUnit.Case
+  use Nex.Test
+
+  alias <%= @module_name %>.Pages.Index
+
+  test "the counter starts at zero, increments and resets" do
+    start_supervised!({Nex.Supervisor, env: :test})
+    get("/") |> assert_status(200) |> assert_html(~s(phx-click="increment"))
+    state = Index.mount()
+    assert state.count == 0
+    assert %{count: 1} = patch = Index.increment(state)
+    assert %{count: 0} = Index.reset(Map.merge(state, patch))
+  end
+
+  test "the API greets a visitor by name" do
+    assert %{"message" => "Hello, Robin!"} = get("/api/hello?name=Robin") |> assert_json()
+  end
+end

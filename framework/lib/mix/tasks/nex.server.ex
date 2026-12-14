@@ -20,13 +20,10 @@ defmodule Mix.Tasks.Nex.Server do
     {:ok, {ip, port}} = ThousandIsland.listener_info(listener)
     host = if tuple_size(ip) == 8, do: "[#{:inet.ntoa(ip)}]", else: :inet.ntoa(ip)
 
-    title =
-      if dev?,
-        do: "\n🚀 Nex dev server starting...",
-        else: "🚀 Nex server starting in production mode..."
+    mode = if dev?, do: "development", else: "production"
 
     IO.puts("""
-    #{title}
+    Nex #{mode} server running
 
        App module: #{module}
        URL: http://#{host}:#{port}
@@ -62,8 +59,7 @@ defmodule Mix.Tasks.Nex.Server do
     path = Mix.Project.deps_path()
 
     if not File.exists?(path) or File.ls!(path) == [] do
-      IO.puts("\n📦 Installing dependencies...\n\nPlease run: mix deps.get\n")
-      System.halt(1)
+      Mix.raise("Dependencies are missing. Run mix deps.get before starting the server.")
     end
   end
 end

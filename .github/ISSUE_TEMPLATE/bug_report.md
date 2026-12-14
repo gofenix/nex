@@ -1,37 +1,25 @@
 ---
 name: Bug report
-about: Report a reproducible bug in Nex
+about: Show how to reproduce a problem in a package, starter or example
 labels: bug
 ---
 
-## Package or Directory
+<!-- For suspected vulnerabilities follow SECURITY.md. Remove secrets and personal data. -->
 
-Which package or directory is affected?
+## What happened?
 
-## Summary
+Describe the expected result and what you observed.
 
-Describe the bug clearly.
+## Reproduction
 
-## Steps to Reproduce
-
-1. 
-2. 
-3. 
-
-## Expected Behavior
-
-What should have happened?
-
-## Actual Behavior
-
-What happened instead?
+Include the smallest page, command or request that shows the problem. For a generated app, include the exact generator command and starter.
 
 ## Environment
 
-- Elixir version:
-- OTP version:
-- OS:
+- Package or example and version, or Git commit for a source checkout
+- Output of `elixir --version` and operating system
+- Browser and version for interaction issues
 
-## Additional Context
+## Evidence
 
-Add logs, screenshots, stack traces, or code snippets if relevant.
+Attach relevant errors, logs or screenshots. For LiveView issues, mention whether the initial page loaded and the WebSocket connected.

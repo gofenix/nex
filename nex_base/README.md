@@ -1,136 +1,59 @@
 # NexBase
 
-A fluent, Supabase-inspired database query builder for Elixir. Supports **PostgreSQL** and **SQLite**. Schema-less, chainable, built on Ecto.
+Build PostgreSQL and SQLite queries with Elixir pipelines. NexBase uses Ecto SQL underneath and works independently of the Nex web framework.
 
-## Features
+## Install
 
-- **Fluent API** — Chainable query builder, reads like natural language
-- **Multi-database** — PostgreSQL and SQLite, auto-detected from URL scheme
-- **Multi-connection** — Connect to multiple databases simultaneously
-- **Schema-less** — Query any table by name, no Ecto schemas needed
-- **Raw SQL** — `NexBase.sql/2` for JOINs and complex queries, returns `[%{"col" => val}]`
-- **Built on Ecto** — Production-ready, connection pooling, type safety
-- **One-line init** — `NexBase.init(url: "...")` handles all config internally
+Add `{:nex_base, "~> 0.5.1"}` to your Mix dependencies and run `mix deps.get`. The package includes Postgrex. For SQLite, also add `{:ecto_sqlite3, "~> 0.17"}`.
 
-## Installation
+## Try SQLite in memory
+
+Start a fresh `iex -S mix` session. Keep the pool at one connection because each in-memory SQLite connection has its own database.
 
 ```elixir
-def deps do
-  [
-    {:nex_base, "~> 0.5.1"},
-    # Add the driver for your database:
-    {:postgrex, "~> 0.19"},       # for PostgreSQL
-    # {:ecto_sqlite3, "~> 0.17"}, # for SQLite
-  ]
-end
+NexBase.init(url: "sqlite::memory:", pool_size: 1, start: true)
+NexBase.query!("CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT NOT NULL)")
+
+{:ok, _} =
+  NexBase.from("notes")
+  |> NexBase.insert(%{title: "Read Elixir docs"})
+  |> NexBase.run()
+
+{:ok, note} =
+  NexBase.from("notes")
+  |> NexBase.eq(:id, 1)
+  |> NexBase.single()
+  |> NexBase.run()
+
+note["title"]
+# "Read Elixir docs"
 ```
 
-## Quick Start
+The database disappears when the connection closes. For a persistent example, see the [Notes application](https://github.com/gofenix/nex/tree/main/examples/notes).
 
-### 1. Initialize
+## Supervise a connection
 
-The adapter is auto-detected from the URL scheme:
+In an application's `start/2`, let the supervisor start the repo. Set `DATABASE_URL` to a PostgreSQL connection URL or a file URL such as `sqlite:///var/lib/my_app/notes.db`. The directory must exist and be writable by the application.
 
 ```elixir
-# In your application.ex
-def start(_type, _args) do
-  # PostgreSQL
-  NexBase.init(url: "postgres://localhost/mydb", ssl: true)
-
-  # SQLite
-  # NexBase.init(url: "sqlite:///path/to/mydb.db")
-  # NexBase.init(url: "sqlite::memory:")
-
-  children = [{NexBase.Repo, []}]
-  Supervisor.start_link(children, strategy: :one_for_one)
-end
+conn = NexBase.init(url: System.fetch_env!("DATABASE_URL"))
+Supervisor.start_link([{NexBase.Repo, conn}], strategy: :one_for_one)
 ```
 
-### Multiple Databases
+The first connection becomes the default. To use multiple databases, initialize and supervise each connection once at startup. Pass the desired connection to `NexBase.from(conn, "notes")` or `NexBase.sql(conn, sql, params)`.
 
-Connect to multiple databases simultaneously:
+- `pool_size` defaults to 10. Use `start: true` for stand-alone scripts.
+- The PostgreSQL option `ssl: true` sets `verify: :verify_none`. It provides encryption without verifying the server certificate.
+
+## Raw SQL
+
+Pass values separately. SQLite accepts `?` parameters and PostgreSQL accepts numbered placeholders like `$1`.
 
 ```elixir
-def start(_type, _args) do
-  main = NexBase.init(url: "postgres://localhost/main")
-  analytics = NexBase.init(url: "postgres://analytics-host/analytics")
-  cache = NexBase.init(url: "sqlite::memory:")
-
-  children = [
-    {NexBase.Repo, main},
-    {NexBase.Repo, analytics},
-    {NexBase.Repo, cache},
-  ]
-  Supervisor.start_link(children, strategy: :one_for_one)
-end
-
-# Query specific databases by piping the connection:
-main |> NexBase.from("users") |> NexBase.run()
-analytics |> NexBase.from("events") |> NexBase.run()
-cache |> NexBase.from("sessions") |> NexBase.run()
-
-# Raw SQL with specific connection:
-main |> NexBase.sql("SELECT * FROM users WHERE id = $1", [1])
+{:ok, rows} = NexBase.sql("SELECT title FROM notes WHERE id = ?", [1])
 ```
 
-### 2. Query
-
-```elixir
-# Select
-{:ok, users} = NexBase.from("users")
-|> NexBase.eq(:active, true)
-|> NexBase.order(:name, :asc)
-|> NexBase.limit(10)
-|> NexBase.run()
-
-# Insert
-{:ok, _} = NexBase.from("users")
-|> NexBase.insert(%{name: "Alice", email: "alice@example.com"})
-|> NexBase.run()
-
-# Update
-{:ok, _} = NexBase.from("users")
-|> NexBase.eq(:id, 1)
-|> NexBase.update(%{name: "Bob"})
-|> NexBase.run()
-
-# Delete
-{:ok, _} = NexBase.from("users")
-|> NexBase.eq(:id, 1)
-|> NexBase.delete()
-|> NexBase.run()
-```
-
-### 3. Raw SQL
-
-For JOINs, aggregations, and complex queries:
-
-```elixir
-{:ok, rows} = NexBase.sql("""
-  SELECT u.name, COUNT(p.id) as post_count
-  FROM users u
-  LEFT JOIN posts p ON p.user_id = u.id
-  WHERE u.active = $1
-  GROUP BY u.id
-  ORDER BY post_count DESC
-""", [true])
-
-# Returns: [%{"name" => "Alice", "post_count" => 42}, ...]
-```
-
-## API Reference
-
-### Initialization
-
-| Function | Description |
-|----------|-------------|
-| `NexBase.init(opts)` | Configure database connection, returns `%NexBase.Conn{}` |
-
-**Options for `init/1`:**
-- `:url` — Database URL (or falls back to `DATABASE_URL` env var)
-- `:ssl` — Enable SSL with `verify: :verify_none` for cloud databases (default: `false`)
-- `:pool_size` — Connection pool size (default: `10`)
-- `:start` — Start the Repo in-process, for scripts (default: `false`)
+`sql` returns rows as maps with string keys. `query` wraps the driver result in an `{:ok, result}` or `{:error, reason}` tuple. `query!` raises on failure.
 
 ### Query Builder
 
@@ -144,15 +67,15 @@ For JOINs, aggregations, and complex queries:
 | `gte(q, col, val)` | Greater or equal | `\|> NexBase.gte(:score, 90)` |
 | `lt(q, col, val)` | Less than | `\|> NexBase.lt(:price, 100)` |
 | `lte(q, col, val)` | Less or equal | `\|> NexBase.lte(:qty, 50)` |
-| `like(q, col, pat)` | LIKE (case-sensitive) | `\|> NexBase.like(:name, "%john%")` |
+| `like(q, col, pat)` | SQL LIKE (adapter-dependent) | `\|> NexBase.like(:name, "%john%")` |
 | `ilike(q, col, pat)` | ILIKE (case-insensitive) | `\|> NexBase.ilike(:email, "%@gmail%")` |
 | `in_list(q, col, vals)` | IN list | `\|> NexBase.in_list(:id, [1, 2, 3])` |
 | `is(q, col, val)` | IS NULL / IS TRUE | `\|> NexBase.is(:deleted_at, nil)` |
 | `order(q, col, dir)` | ORDER BY | `\|> NexBase.order(:created_at, :desc)` |
 | `limit(q, n)` | LIMIT | `\|> NexBase.limit(10)` |
 | `offset(q, n)` | OFFSET | `\|> NexBase.offset(20)` |
-| `range(q, from, to)` | Supabase-style range | `\|> NexBase.range(0, 9)` |
-| `single(q)` | Limit to 1 result | `\|> NexBase.single()` |
+| `range(q, from, to)` | Inclusive row range | `\|> NexBase.range(0, 9)` |
+| `single(q)` | Require exactly one row and unwrap it | `\|> NexBase.single()` |
 
 ### Mutations
 
@@ -169,35 +92,8 @@ For JOINs, aggregations, and complex queries:
 |----------|-------------|
 | `run(q)` | Execute query, returns `{:ok, result}` or `{:error, reason}` |
 | `sql(sql, params)` | Raw SQL, returns `{:ok, [%{"col" => val}]}` |
-| `query(sql, params)` | Raw SQL, returns raw driver result |
+| `query(sql, params)` | Raw SQL, returns a tagged driver result |
 | `query!(sql, params)` | Raw SQL, raises on error |
 | `rpc(func, params)` | Call a stored procedure (PostgreSQL only) |
 
-## Usage in Scripts
-
-For seeds, migrations, or one-off scripts, use `start: true`:
-
-```elixir
-NexBase.init(url: System.get_env("DATABASE_URL"), ssl: true, start: true)
-
-NexBase.from("tags")
-|> NexBase.insert(%{name: "Web", slug: "web"})
-|> NexBase.run()
-```
-
-## Error Handling
-
-All operations return `{:ok, result}` or `{:error, reason}`:
-
-```elixir
-case NexBase.from("users") |> NexBase.eq(:id, 123) |> NexBase.run() do
-  {:ok, [user]} -> user
-  {:ok, []} -> nil
-  {:error, reason} -> Logger.error("Query failed: #{inspect(reason)}")
-end
-```
-
-## License
-
-MIT
-
+[Source](https://github.com/gofenix/nex/tree/main/nex_base) · [MIT license](https://github.com/gofenix/nex/blob/main/nex_base/LICENSE)

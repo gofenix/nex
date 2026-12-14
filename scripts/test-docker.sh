@@ -20,24 +20,9 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 docker info >/dev/null
-(cd "$root/installer" && MIX_ENV=prod MIX_BUILD_PATH="$tmp/build" NEX_NEW_SKIP_DEPS=1 \
-  mix run -e 'Mix.Tasks.Nex.New.run(System.argv())' -- docker_demo --starter basic --path "$tmp")
+NEX_NEW_SKIP_DEPS=1 bash "$root/scripts/install_dev.sh" docker_demo --path "$tmp"
 cd "$tmp/docker_demo"
-
-# Exercise the unpublished framework without sending the checkout or local secrets.
-mkdir nex_core
-cp -R "$root/framework/lib" "$root/framework/mix.exs" nex_core/
-if [[ -f "$root/framework/mix.lock" ]]; then
-  cp "$root/framework/mix.lock" .
-fi
-sed -E 's/\{:nex_core, "[^"]+"\}/{:nex_core, path: "nex_core"}/' mix.exs > mix.local
-mv mix.local mix.exs
-grep -Fq '{:nex_core, path: "nex_core"}' mix.exs
-sed '/^COPY mix.exs /i\
-COPY nex_core ./nex_core
-' Dockerfile > Dockerfile.local
-grep -q '^COPY nex_core ' Dockerfile.local
-docker build -f Dockerfile.local -t "$image" .
+docker build --build-context nex_source="$root" -t "$image" .
 cid=$(docker run -d -p 127.0.0.1::4000 "$image")
 url="http://$(docker port "$cid" 4000/tcp)"
 for _ in {1..60}; do

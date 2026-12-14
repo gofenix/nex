@@ -141,10 +141,15 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
       refute doc =~ "htmx.org"
     end
 
-    test "compiles without errors", %{project: p} do
+    test "compiles, validates routes and passes the generated tests", %{project: p} do
       assert {_, 0} = run(p, "mix", ["deps.get"])
       assert {_, 0} = run(p, "mix", ["compile"])
       assert {_, 0} = run(p, "mix", ["nex.check"])
+
+      {log, status} =
+        System.cmd("mix", ["test"], cd: p, stderr_to_stdout: true, env: [{"MIX_ENV", "test"}])
+
+      assert status == 0, log
     end
 
     # Server test — run with: mix test --include e2e_server
@@ -199,10 +204,15 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
       assert app =~ "@current_user"
     end
 
-    test "compiles without errors", %{project: p} do
+    test "compiles, validates routes and passes the generated tests", %{project: p} do
       assert {_, 0} = run(p, "mix", ["deps.get"])
       assert {_, 0} = run(p, "mix", ["compile"])
       assert {_, 0} = run(p, "mix", ["nex.check"])
+
+      {log, status} =
+        System.cmd("mix", ["test"], cd: p, stderr_to_stdout: true, env: [{"MIX_ENV", "test"}])
+
+      assert status == 0, log
     end
 
     @tag :e2e_server
@@ -373,36 +383,18 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
     Mix.Task.reenable("nex.new")
 
     capture_io(fn ->
-      Mix.Tasks.Nex.New.run([name, "--path", tmp | extra_args])
+      Mix.Tasks.Nex.New.run([
+        name,
+        "--path",
+        tmp,
+        "--local",
+        Path.expand("../../..", __DIR__) | extra_args
+      ])
     end)
 
     restore_env("NEX_NEW_SKIP_DEPS", original_skip)
 
-    project = Path.join(tmp, name)
-
-    # Override hex dependency with local path for testing
-    framework_path = Path.expand("../../../framework", __DIR__)
-    patch_deps_to_local_path(project, framework_path)
-
-    project
-  end
-
-  defp patch_deps_to_local_path(project, framework_path) do
-    mix_path = Path.join(project, "mix.exs")
-    content = File.read!(mix_path)
-
-    patched =
-      content
-      |> String.replace(
-        ~r/\{:nex_core, "~> [^"]+"\}/,
-        "{:nex_core, path: \"#{framework_path}\"}"
-      )
-      |> String.replace(
-        ~r/\{:nex_base, "~> [^"]+"\}/,
-        "{:nex_base, path: \"#{Path.expand("../../../nex_base", __DIR__)}\"}"
-      )
-
-    File.write!(mix_path, patched)
+    Path.join(tmp, name)
   end
 
   defp run(project, cmd, args) do

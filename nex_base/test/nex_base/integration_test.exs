@@ -2,7 +2,6 @@ defmodule NexBase.IntegrationTest do
   use ExUnit.Case, async: false
 
   import NexBase.TestRepo, only: [mem_conn: 0]
-  alias NexBase.Query
 
   setup do
     Application.delete_env(:nex_base, :default_conn)
@@ -292,7 +291,7 @@ defmodule NexBase.IntegrationTest do
 
     test "contains (cs) filter works for list values", %{conn: conn} do
       # contains (cs) on SQLite fallback uses simple equality in raw SQL path
-      q = NexBase.from("filt") |> NexBase.contains(:tags, ["elixir"])
+      q = NexBase.from(conn, "filt") |> NexBase.contains(:tags, ["elixir"])
       assert hd(q.filters) == {:cs, :tags, ["elixir"]}
     end
 
@@ -513,7 +512,7 @@ defmodule NexBase.IntegrationTest do
         |> NexBase.rollback()
         |> NexBase.run()
 
-      assert match?({:ok, _}, result) or result == {:ok, []}
+      assert {:ok, _} = result
 
       {:ok, rows} = NexBase.sql(conn, "SELECT * FROM rb", [])
       assert length(rows) == 0
@@ -629,7 +628,7 @@ defmodule NexBase.IntegrationTest do
     test "rpc returns error on SQLite (no procedures)" do
       conn = mem_conn()
       assert_raise RuntimeError, ~r/not supported with SQLite/, fn ->
-        conn |> NexBase.rpc("nonexistent_proc", %{})
+        NexBase.rpc("nonexistent_proc", %{}, conn: conn)
       end
     end
   end
@@ -706,7 +705,7 @@ defmodule NexBase.IntegrationTest do
       # We can at least verify the Query struct is correctly modified.
       pg_conn = NexBase.init(url: "postgres://localhost/test")
       query = pg_conn |> NexBase.from("expt") |> NexBase.explain()
-      assert query.explain_opts != nil
+      assert Keyword.keyword?(query.explain_opts)
     end
   end
 
@@ -2930,16 +2929,8 @@ defmodule NexBase.IntegrationTest do
       NexBase.query!(conn, "CREATE TABLE lint (id INTEGER PRIMARY KEY)", [])
       q = conn |> NexBase.from("lint")
 
-      assert_raise FunctionClauseError, fn ->
-        NexBase.limit(q, "5; DROP TABLE lint")
-      end
-
-      assert_raise FunctionClauseError, fn ->
-        NexBase.offset(q, "10 OR 1=1")
-      end
-
-      assert_raise FunctionClauseError, fn ->
-        NexBase.limit(q, -1)
+      for {function, value} <- [limit: "5; DROP TABLE lint", offset: "10 OR 1=1", limit: -1] do
+        assert_raise FunctionClauseError, fn -> apply(NexBase, function, [q, value]) end
       end
     end
 

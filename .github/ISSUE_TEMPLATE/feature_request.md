@@ -1,25 +1,17 @@
 ---
 name: Feature request
-about: Propose an improvement for Nex
+about: Describe a use case and the code you want to write
 labels: enhancement
 ---
 
-## Problem
+## Use case
 
-What problem are you trying to solve?
+What are you building, and where does the current behavior get in the way?
 
-## Proposed Solution
+## Proposed behavior
 
-Describe the idea you want to see.
+Show a minimal example of the page, command or API call you want to use. Include the result you expect.
 
-## Why This Fits
+## Alternatives and compatibility
 
-Explain why this belongs in the selected product line.
-
-## Alternatives Considered
-
-What alternatives did you consider?
-
-## Additional Context
-
-Add examples, references, or prior art if useful.
+How do you solve this today? Which existing apps or starters would need to change?

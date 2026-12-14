@@ -1,6 +1,17 @@
 # CLI reference
 
-Run these Mix tasks in the application directory containing `mix.exs`. These commands describe the source checkout.
+## Create a project
+
+From the root of a Nex checkout, choose one of these commands.
+
+```sh
+bash scripts/install_dev.sh my_app --path ..
+bash scripts/install_dev.sh workspace --path .. --starter saas
+```
+
+The script uses a temporary generator archive and runs `mix deps.get`. The `--path` option selects the parent directory relative to the current working directory. It defaults to the current directory. If you move the checkout, set `NEX_CHECKOUT` to its absolute path.
+
+Run the remaining commands in the generated application directory containing `mix.exs`.
 
 ## Development
 
@@ -33,6 +44,12 @@ MIX_ENV=prod mix release
 ```
 
 The build validates routes, writes the manifest and renders static paths. The production routes task reads the compiled manifest. A standalone release needs a supervised server. See [deployment](/docs/tutorial_06_deployment) before packaging an existing application.
+
+The generated Dockerfile uses a BuildKit named context to read the local framework during the build. Pass the path to the checkout from your app directory.
+
+```sh
+docker build --build-context nex_source=../nex -t my_app .
+```
 
 ## Published generator
 

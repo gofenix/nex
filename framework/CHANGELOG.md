@@ -15,6 +15,8 @@ These changes are available in source only. Hex packages at version 0.5.1 do not
 
 ### Other changes
 
+- Report missing dependencies and print the server URL once the listener is running.
+- Include the MIT license in the Hex package and open ExDoc on the framework README.
 - Cover synchronized SSE events and timed LiveView updates in the framework endpoint tests.
 - Add opt-in Mnesia replication for page and session state with a majority of replicas required for reads and writes.
 - Check handler signatures, guards, aliases, and render patterns across function clauses.

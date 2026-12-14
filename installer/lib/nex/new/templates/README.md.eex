@@ -2,7 +2,11 @@
 
 A [Nex](https://github.com/gofenix/nex) starter with <%= if @saas?, do: "session authentication and a protected project dashboard. NexBase creates the SQLite schema at startup.", else: "a LiveView counter, a reusable card component, and the GET/POST `/api/hello` endpoint." %>
 
-Run `mix deps.get` and `mix nex.dev`, then open http://localhost:4000.
+Run `mix deps.get` if you just cloned this project. Start the server with `mix nex.dev` and open http://localhost:4000.
+
+<%= if @local do %>This project uses the Nex checkout at `<%= @local %>` relative to this directory. Keep that checkout in place or set `NEX_CHECKOUT` to its absolute path. Use Docker BuildKit with the named source context shown below.
+
+<% end %>Run `mix nex.check` to validate routes and `mix test` to run the starter tests.
 
 ## Project structure
 
@@ -52,8 +56,8 @@ Deploy the whole release directory to a compatible host. It runs without Mix or 
 Alternatively, build the included Dockerfile:
 
 ```bash
-docker build -t <%= @app_name %> .
+docker build <%= if @local do %>--build-context nex_source=<%= "'" <> String.replace(@local, "'", "'\\''") <> "'" %> <% end %>-t <%= @app_name %> .
 docker run -p 4000:4000 -e SECRET_KEY_BASE <%= if @saas?, do: "-v #{@app_name}_data:/app/db " %><%= @app_name %>
 ```
 
-See the [Nex documentation](https://hexdocs.pm/nex_core) and [source](https://github.com/gofenix/nex).
+See the [Nex documentation](https://github.com/gofenix/nex/tree/main/website/priv/docs) and [source](https://github.com/gofenix/nex).

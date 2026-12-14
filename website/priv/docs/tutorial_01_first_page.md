@@ -1,6 +1,8 @@
 # Your first page
 
-Start the [counter project](/docs/getting_started). Create `src/pages/hello.ex` inside `examples/counter`. Nex uses the filename to serve the page at `/hello`.
+Use the project you started in [Installation](/docs/getting_started). These examples use `Counter`, the module for the [counter example](/docs/getting_started#counter-example). If you generated `my_app`, replace `Counter` with `MyApp` in each example.
+
+Create `src/pages/hello.ex` in your running project. Nex uses the filename to serve the page at `/hello`.
 
 ```elixir
 defmodule Counter.Pages.Hello do

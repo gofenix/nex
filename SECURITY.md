@@ -1,43 +1,11 @@
-# Security Policy
+# Security policy
 
-## Supported Scope
+Please keep suspected vulnerabilities in Nex, NexBase, the installer and the example apps private. Avoid public issues, pull requests and discussion threads with vulnerability details.
 
-Security reports are welcome for issues affecting any maintained part of this repository, including:
+## Report privately
 
-- `Nex`
-- `nex_base`
-- `installer`
-- example and showcase applications when the issue represents a framework-level risk
+Open the [repository security page](https://github.com/gofenix/nex/security). If GitHub offers **Report a vulnerability**, use it to submit a private report. Otherwise, ask a maintainer for a private contact channel before sharing details. This repository currently lists no dedicated security email.
 
-## Reporting a Vulnerability
+Include the affected package, version or Git commit, impact, minimal reproduction steps and any suggested mitigation. Remove tokens, personal data and production credentials.
 
-Please do not disclose vulnerabilities publicly in GitHub issues, pull requests, social posts, or discussions.
-
-Instead, report them privately to the maintainer with:
-
-- a clear description of the issue
-- affected package or directory
-- impact assessment
-- reproduction steps or proof of concept
-- any suggested mitigation, if available
-
-If you do not yet have a private security contact channel, treat this repository as embargoed and avoid public disclosure until a dedicated reporting channel is published.
-
-## What to Expect
-
-When a valid report is received, the maintainer will aim to:
-
-- confirm receipt
-- assess severity and affected scope
-- prepare a fix or mitigation
-- coordinate disclosure timing
-
-## Disclosure Guidelines
-
-Please avoid:
-
-- publishing exploit details before a fix is available
-- opening public issues for unpatched vulnerabilities
-- posting secrets, tokens, or private infrastructure details
-
-Responsible disclosure helps protect users and contributors.
+Maintainers aim to acknowledge the report, assess affected versions and coordinate a fix and disclosure date with the reporter.

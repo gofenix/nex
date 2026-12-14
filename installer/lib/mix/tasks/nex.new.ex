@@ -10,12 +10,13 @@ defmodule Mix.Tasks.Nex.New do
 
   ## Options
 
+      --local PATH         Use a Nex source checkout for framework dependencies
       --path PATH          Directory to create project in (default: current directory)
-      --starter STARTER   Project template to generate (default: basic)
+      --starter STARTER    Project template to generate (default: basic)
                           basic = minimal scaffold for learning Nex
                           saas  = auth + database + dashboard starter
 
-  From the installer directory, run `mix archive.build` and `mix archive.install`.
+  From the repository root, run `bash scripts/install_dev.sh my_app --path ..`.
   """
 
   use Mix.Task
@@ -25,10 +26,16 @@ defmodule Mix.Tasks.Nex.New do
   @shortdoc "Create a new Nex project"
 
   def run(args) do
-    %{assigns: assigns, name: name, project_path: project_path, base_path: base_path, starter: starter} =
+    %{
+      assigns: assigns,
+      name: name,
+      project_path: project_path,
+      base_path: base_path,
+      starter: starter
+    } =
       Options.parse!(args)
 
-    Mix.shell().info("\n🚀 Creating Nex project: #{name}#{Options.starter_label(starter)}\n")
+    Mix.shell().info("Creating Nex project: #{name}#{Options.starter_label(starter)}")
     Generator.create_project(project_path, assigns, starter)
     maybe_init_git(project_path)
     maybe_install_deps(project_path, name, base_path, starter)
@@ -36,7 +43,7 @@ defmodule Mix.Tasks.Nex.New do
 
   defp maybe_init_git(project_path) do
     if System.find_executable("git") do
-      Mix.shell().info("\n🌿 Initializing Git repository...\n")
+      Mix.shell().info("Initializing Git repository...")
 
       case System.cmd("git", ["init"], cd: project_path, stderr_to_stdout: true) do
         {_, 0} -> :ok
@@ -46,19 +53,20 @@ defmodule Mix.Tasks.Nex.New do
   end
 
   defp maybe_install_deps(project_path, name, base_path, starter) do
-    Mix.shell().info("\n📦 Installing dependencies...\n")
-
     if Options.skip_deps_install?() do
       Mix.shell().info(Messages.success_message(name, starter, false, base_path))
     else
+      Mix.shell().info("Installing dependencies...")
+
       case System.cmd("mix", ["deps.get"], cd: project_path, stderr_to_stdout: true) do
         {_, 0} ->
           Mix.shell().info(Messages.success_message(name, starter, true, base_path))
 
         {error, _} ->
           display_path = if base_path == ".", do: name, else: Path.join(base_path, name)
+
           Mix.raise("""
-          Dependencies installation failed!
+          Could not install dependencies.
 
           Error: #{error}
 

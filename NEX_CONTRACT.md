@@ -1,7 +1,6 @@
-# Nex Framework Contract (v0.5.1)
+# Nex framework contract
 
-This document is the single source of truth for Nex's core invariants.
-Framework code, `mix nex.check`, `Nex.Test`, `mix nex.new` templates, `AGENTS.md`, and `.agents/skills/nex-project/SKILL.md` must conform to this contract with zero exceptions.
+This contract tracks the source on `main`. The published Hex 0.5.1 packages use HTMX. For the LiveView changes and upgrade steps, see the [migration guide](website/priv/docs/release_notes.md).
 
 ---
 
@@ -33,8 +32,9 @@ Use `Nex.Page` for interactive pages under `src/pages/`. Nex routes the file and
 
 - Return a map from `mount()` or `mount(req)`. Use `req.query` for path and query parameters. The LiveView mount request reconstructs the URL and query, with empty headers, cookies and private data. Mount runs for the initial render and again on connection. Keep writes in authorized events.
 - Write `def render()` with implicit HEEx assigns such as `{@count}`.
-- Literal `phx-click`, `phx-change` and `phx-submit` names in the page template register events. For events emitted by external components, declare `events [:increment]` in the page module.
-- Implement `increment(state)` or `add_todo(params, state)`. Return a map containing only changed keys. Nex merges the patch into page state and LiveView updates the rendered HTML. Event names never create HTTP routes.
+- Literal `phx-click`, `phx-change` and `phx-submit` names in the page template register events. For dynamic names or events emitted by external components, declare `events [:increment]` in the page module.
+- Implement `increment(state)` or `add_todo(params, state)`. Return a map containing only changed keys. Nex merges the patch into page state and LiveView updates the rendered HTML. Event names never create HTTP routes. Validate event parameters and authorize each operation.
+- Native `mount/3`, `render/1` and `handle_event/3` callbacks are supported. Defining `handle_event/3` takes over all event dispatch for that page. Router-dependent LiveView callbacks such as `handle_params/3` and navigation via `push_patch/2` are unavailable. Use links or HTTP redirects.
 
 Use `Nex` for native SSR, static generation, incremental static regeneration (ISR), components and APIs. Only plain SSR pages expose native HTTP form handlers.
 

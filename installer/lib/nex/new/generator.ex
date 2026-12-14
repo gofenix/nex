@@ -7,15 +7,21 @@ defmodule Nex.New.Generator do
     Template.project_dirs(path, starter)
     |> Enum.each(fn dir ->
       File.mkdir_p!(dir)
-      Mix.shell().info("  Created: #{dir}/")
     end)
+
+    assigns =
+      if assigns[:local] do
+        relative = Path.relative_to(assigns.local, File.cd!(path, &File.cwd!/0), force: true)
+        %{assigns | local: relative}
+      else
+        assigns
+      end
 
     Template.project_files(assigns, starter)
     |> Enum.each(fn {file, content} ->
       full_path = Path.join(path, file)
       File.mkdir_p!(Path.dirname(full_path))
       File.write!(full_path, content)
-      Mix.shell().info("  Created: #{full_path}")
     end)
   end
 end

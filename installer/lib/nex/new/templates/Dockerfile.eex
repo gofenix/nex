@@ -1,10 +1,17 @@
-FROM elixir:1.18-alpine AS builder
+<%= if @local do %># Pass --build-context nex_source=/path/to/nex to docker build.
+FROM scratch AS nex_source
+<% end %>FROM elixir:1.18-alpine AS builder
 RUN apk add --no-cache build-base git openssl ncurses-libs
 WORKDIR /app
 ENV MIX_ENV=prod
 RUN mix local.hex --force && mix local.rebar --force
 
-COPY mix.exs mix.lock* ./
+<%= if @local do %>ENV NEX_CHECKOUT=/nex
+COPY --from=nex_source /framework/mix.exs /nex/framework/
+COPY --from=nex_source /framework/lib /nex/framework/lib
+<%= if @saas? do %>COPY --from=nex_source /nex_base/mix.exs /nex/nex_base/
+COPY --from=nex_source /nex_base/lib /nex/nex_base/lib
+<% end %><% end %>COPY mix.exs mix.lock* ./
 RUN mix deps.get --only prod && mix deps.compile
 
 COPY . .
