@@ -18,6 +18,8 @@ Each HTTP handler receives `Nex.Req`, the same struct used by request-aware moun
 | `req.path` | Request path. |
 | `req.private` | The underlying connection's private data. |
 
+For cookie-authenticated writes, explicitly check [CSRF and permissions](/docs/authentication). LiveView mounts only receive the original URL path and query fields.
+
 ## Handler Examples
 
 In `src/api/todos/[id].ex`:
@@ -42,7 +44,7 @@ defmodule MyApp.Api.Todos.Index do
   def post(req) do
     case req.body do
       %{"title" => title} when is_binary(title) and title != "" ->
-        case NexBase.from("todos") |> NexBase.insert(%{title: title}) |> NexBase.run() do
+        case NexBase.from("todos") |> NexBase.insert(%{title: title}) |> NexBase.select() |> NexBase.run() do
           {:ok, [todo]} -> Nex.json(todo, status: 201)
           {:error, _reason} -> Nex.json(%{error: "Could not save todo"}, status: 422)
         end
@@ -62,4 +64,4 @@ API handlers and plain SSR form handlers return `Nex.Response` or rendered HEEx.
 
 Use `Nex.Test` to exercise handlers through `Nex.Router`. For example, `get("/api/todos/42") |> assert_status(200) |> assert_json()` returns the decoded body for further assertions.
 
-See the [Nex v0.5.1 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for the full response and routing rules.
+See the [Nex framework contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for the full response and routing rules.

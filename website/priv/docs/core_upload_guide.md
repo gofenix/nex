@@ -1,81 +1,40 @@
-# File Uploads (Nex.Upload)
+# File uploads
 
-Handling file uploads in Nex is designed to be straightforward and secure. The `Nex.Upload` module provides utilities for validating and saving files uploaded via multipart forms.
-
-## Basic HTML Form
-
-To upload files, ensure your form has `enctype="multipart/form-data"`:
-
-```html
-<form method="post" action="/profile/upload_avatar" enctype="multipart/form-data">
-  <input type="file" name="avatar" accept="image/png, image/jpeg" />
-  <button type="submit">Upload</button>
-</form>
-```
-
-Use this form on a plain SSR page with a native HTTP handler.
-
-## Processing the Upload
-
-When a file is uploaded, it appears in `req.body` as a `%Plug.Upload{}` struct under the specified input name.
+For a browser upload over HTTP, use a multipart form on a plain server-rendered page. Save this example in `src/pages/profile.ex`. Change `MyApp` to your project module.
 
 ```elixir
 defmodule MyApp.Pages.Profile do
   use Nex
 
-  def upload_avatar(req) do
-    # req.body["avatar"] is a %Plug.Upload{} struct
-    upload = (req.body || %{})["avatar"]
+  def render(assigns) do
+    ~H"""
+    <form method="post" action="/profile/upload" enctype="multipart/form-data">
+      <input type="file" name="avatar" accept="image/png" required />
+      <button>Upload</button>
+    </form>
+    """
+  end
 
-    if upload do
-      # 1. Validate the upload
-      rules = [
-        max_size: 5 * 1024 * 1024, # 5MB
-        allowed_types: ["image/jpeg", "image/png"],
-        allowed_extensions: [".jpg", ".jpeg", ".png"]
-      ]
+  def upload(req) do
+    with %{"avatar" => %Plug.Upload{} = file} <- req.body,
+         :ok <- Nex.Upload.validate(file, max_size: 5_000_000, types: ["image/png"], exts: [".png"]) do
+      name = Base.url_encode64(:crypto.strong_rand_bytes(16), padding: false) <> ".png"
 
-      case Nex.Upload.validate(upload, rules) do
-        :ok ->
-          # 2. Save the file
-          dest_dir = "priv/static/uploads"
-          File.mkdir_p!(dest_dir)
-          
-          # Generates a unique name to prevent collisions
-          unique_filename = "#{System.unique_integer([:positive])}_#{upload.filename}"
-          
-          case Nex.Upload.save(upload, dest_dir, unique_filename) do
-            {:ok, _path} ->
-              Nex.Flash.put(:success, "File uploaded successfully!")
-              Nex.redirect("/profile")
-              
-            {:error, reason} ->
-              Nex.Flash.put(:error, "Failed to save file: #{inspect(reason)}")
-              Nex.redirect("/profile")
-          end
-
-        {:error, reason} ->
-          Nex.Flash.put(:error, "Invalid file: #{reason}")
-          Nex.redirect("/profile")
+      case Nex.Upload.save(%{file | filename: name}, "data/uploads") do
+        {:ok, _path} -> Nex.redirect("/profile")
+        {:error, _reason} -> Nex.status(500, "Could not store file")
       end
     else
-      Nex.Flash.put(:error, "No file selected.")
-      Nex.redirect("/profile")
+      _ -> Nex.status(422, "Choose a PNG file up to 5 MB")
     end
   end
 end
 ```
 
-## Validation Rules
+## Validate and store
 
-`Nex.Upload.validate/2` accepts the following options:
+The multipart parser places a temporary `Plug.Upload` in `req.body["avatar"]`. Save it during the request. The validator checks file size in bytes, the supplied content type and the lowercase filename extension. The latter two are client-supplied metadata. Inspect the actual file contents before serving user uploads.
 
-*   **`:max_size`**: Maximum file size in bytes. (e.g., `5 * 1024 * 1024` for 5MB). Returns `{:error, "File too large"}` if exceeded.
-*   **`:allowed_types`**: List of allowed MIME types (e.g., `["image/jpeg", "application/pdf"]`). Returns `{:error, "Invalid content type"}` if it doesn't match.
-*   **`:allowed_extensions`**: List of allowed file extensions, including the dot (e.g., `[".jpg", ".png"]`). Case-insensitive. Returns `{:error, "Invalid file extension"}` if it doesn't match.
+`Nex.Upload.save/2` creates the directory and copies the temporary file. The example generates a filename and stores it outside the public asset directory. Use durable storage when deploying containers. Check user permissions before allowing uploads or downloads.
 
-## Security Considerations
-
-The `Nex.Upload.save/3` function automatically sanitizes the filename using `Path.basename/1` to prevent Path Traversal attacks (e.g., trying to save to `../../etc/passwd`).
-
-However, it is highly recommended to **always generate your own unique filenames** (e.g., using UUIDs or database IDs) rather than relying on the user-provided `upload.filename`, to prevent users from overwriting each other's files.
+See [HTTP forms](/docs/core_action_guide) for request handling and [authentication](/docs/authentication) for session checks.

@@ -1,0 +1,39 @@
+.wrap.demo { max-width: 800px; padding-block: 56px 80px; overflow-wrap: anywhere; }
+.demo h1 { font-size: 44px; letter-spacing: -.045em; line-height: 1.12; margin: 24px 0 12px; }
+.demo h2, .demo h3 { font-size: 20px; margin: 0 0 12px; letter-spacing: -.025em; }
+.demo p { margin: 12px 0; }
+.demo-panel { padding: 24px; border: 1px solid var(--line); border-radius: 12px; margin-top: 32px; }
+.demo-label { font: 12px var(--mono); color: var(--muted); margin-bottom: 20px; }
+.demo-scope, .demo-links, .demo > a { font-size: 14px; }
+.demo-links, .demo-controls, .demo-row, .demo form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.demo-links { justify-content: space-between; }
+.demo > .demo-links { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 24px; }
+.demo form { margin: 12px 0; }
+.demo input, .demo textarea, .demo button:not(.button) { background: var(--bg); color: var(--fg); border: 1px solid var(--line); }
+.demo input, .demo button, .demo textarea { min-height: 40px; padding: 8px 12px; line-height: 1.35; min-width: 0; border-radius: 8px; }
+.demo button { font-size: 14px; }
+.demo button:hover { border-color: var(--muted); }
+.demo button:disabled { opacity: .55; cursor: default; }
+.demo input { flex: 1; }
+.demo textarea { resize: vertical; width: 100%; }
+.demo output { display: block; text-align: center; font: 500 56px var(--mono); }
+.demo output + .demo-controls { justify-content: center; }
+.demo-controls { margin: 16px 0; }
+.demo button[aria-pressed="true"] { background: var(--panel); border-color: var(--fg); }
+.demo-row { padding: 12px 0; border-top: 1px solid var(--line); }
+.demo-row span, .demo-row form { flex: 1; min-width: 0; }
+.demo .done { text-decoration: line-through; color: var(--muted); }
+.demo-columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 24px; align-items: start; }
+.demo .demo-option { display: block; width: 100%; text-align: left; margin: 8px 0; }
+.demo .demo-editor { margin: 8px 0; }
+.demo-post { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 20px; }
+.demo .demo-title { display: block; font-size: 20px; font-weight: 600; padding: 0; text-align: left; border: 0; letter-spacing: -.025em; }
+.demo .demo-title:hover { text-decoration: underline; }
+.demo [role="log"] { max-height: 320px; overflow-y: auto; }
+@media (max-width: 700px) {
+  .wrap.demo { width: calc(100% - 32px); padding-block: 32px 48px; }
+  .demo-panel { padding: 16px; }
+  .demo-columns { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .demo-links { flex-direction: column; align-items: start; }
+  .demo-controls button { padding-inline: 8px; }
+}

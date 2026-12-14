@@ -16,7 +16,7 @@ For state that *must* survive page reloads or navigations, Nex provides dedicate
 
 ### `Nex.Session`
 Used for storing cross-page state, most commonly authentication tokens and user preferences.
-*   Backed by server-side ETS.
+*   Backed by server-side ETS by default.
 *   Identified by a signed, cryptographically secure cookie (`_nex_session`).
 *   Requires `SECRET_KEY_BASE` environment variable in production.
 ```elixir
@@ -28,14 +28,14 @@ user_id = Nex.Session.get(:user_id)
 ```
 
 ### `Nex.Cookie`
-Direct access to read and write HTTP cookies. Useful for client-side accessible preferences (like theme) or tracking.
+Read incoming cookies and set response cookies in HTTP handlers. Cookies default to HttpOnly. The last queued change for a name wins.
 ```elixir
 Nex.Cookie.put("theme", "dark", max_age: 86400 * 30)
 ```
 
 ### `Nex.Flash`
 
-> **Unreleased** — The concurrent request protections described below are available in source only. Hex version 0.5.1 can lose a later message when an earlier request finishes.
+> The snapshot behavior below describes the source checkout.
 
 Flash messages survive redirects. The first successful server-rendered HTML page GET consumes them when the response is sent, even if the page never reads them. Each dynamic GET takes a snapshot before mounting the page. Repeated reads with `Nex.Flash.get/1` and `Nex.Flash.peek_all/0` see that snapshot plus writes made by the current request. Response cleanup removes only unchanged messages from the snapshot. A later write survives even if it repeats the same key and text. API responses, static and regenerated pages, assets, HEAD requests, and errors skip automatic consumption.
 

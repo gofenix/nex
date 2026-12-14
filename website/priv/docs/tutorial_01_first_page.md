@@ -1,62 +1,49 @@
-# Create Your First Page
+# Your first page
 
-In Nex, creating a page is very intuitive. You just need to create an Elixir module in the `src/pages/` directory and follow the `mount` and `render` conventions.
-
-## 1. Basic Page Structure
-
-A typical Nex page consists of two parts:
-
-1.  **`mount/1`**: Receives `Nex.Req` and initializes the page.
-2.  **`render/1`**: Defines the UI using HEEx templates.
-
-### Example: Hello World
-
-Create `src/pages/hello.ex`:
+Start the [counter project](/docs/getting_started). Create `src/pages/hello.ex` inside `examples/counter`. Nex uses the filename to serve the page at `/hello`.
 
 ```elixir
-defmodule MyApp.Pages.Hello do
-  use Nex
+defmodule Counter.Pages.Hello do
+  use Nex.Page
 
-  # 1. Initialize data
-  def mount(_req) do
-    %{
-      name: "World",
-      time: Time.utc_now()
-    }
+  def mount(), do: %{count: 0}
+
+  def render() do
+    ~H"""
+    <button phx-click="increment">
+      Count: {@count}
+    </button>
+    """
   end
 
-  # 2. Render template
-  def render(assigns) do
-    ~H"""
-    <div class="p-10 shadow-lg rounded-xl bg-white">
-      <h1 class="text-3xl font-bold">Hello, {@name}!</h1>
-      <p class="text-gray-500 mt-2">Current server time: {@time}</p>
-    </div>
-    """
+  def increment(state) do
+    %{count: state.count + 1}
   end
 end
 ```
 
-## 2. Core Function Analysis
+Visit [localhost:4000/hello](http://localhost:4000/hello). Click twice. You should see **Count: 2**.
 
-### `mount(req)`
-*   **Input**: A `Nex.Req` struct. Read URL path and query parameters from `req.query`. Use `mount(_req)` when the request is unused.
-*   **Output**: A plain map supplies assigns to the `render/1` template (e.g., `{@name}`). Return a `Nex.Response` to respond directly. For example, `Nex.status(404)` renders the standard error page.
+## Follow one click
 
-### `render(assigns)`
-*   **Input**: The `assigns` returned by `mount`.
-*   **Syntax**: Uses the `~H` sigil, supporting standard HTML and HEEx syntax (e.g., `{@var}` interpolation, `:if={condition}` and `:for={item <- list}` directives).
+1. `mount()` returns the initial count. Keep this function free of writes because it runs again when the browser connects.
+2. `render()` reads that value as `{@count}` inside HEEx.
+3. The literal `phx-click` name registers the event. Nex calls `increment(state)` with the current page state.
+4. The returned map updates only the supplied keys. LiveView sends the changed markup to the browser.
 
-## 3. Layout Constraints
+Open the same URL in another tab. The second count starts at zero. A full reload resets it too. Try the [counter demo](/examples/counter) and [add another event](/docs/tutorial_02_events).
 
-Nex first wraps page content in `src/pages/_app.ex` when present, then in the HTML shell from `src/pages/_document.ex`.
+## A page without events
 
-Include `<head>` and `<body>` in the document shell. Nex supplies the client scripts for [interactive pages](/docs/tutorial_02_events).
+For an ordinary HTML response, create `src/pages/about.ex` in the same project.
 
-## Exercise: Personal Card
+```elixir
+defmodule Counter.Pages.About do
+  use Nex
 
-Try creating `src/pages/about.ex` to display your name, profession, and a short bio.
+  def mount(_req), do: %{title: "About"}
+  def render(assigns), do: ~H"<h1>{@title}</h1>"
+end
+```
 
-1.  Define your info in `mount`.
-2.  Use Tailwind CSS in `render` to style it.
-3.  Visit `http://localhost:4000/about` to see the result.
+Open `/about`. A plain page renders on the server without opening a LiveView connection. Put CSS in `priv/static/` and link it from the [document layout](/docs/adv_component_guide).

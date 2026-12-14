@@ -1,6 +1,6 @@
 # Deployment
 
-Both starters include a Dockerfile and an OTP application that starts HTTP in a release. Replace `my_nex_app` below with your generated application name.
+In the source checkout, both installer starters include a Dockerfile and an OTP application that starts HTTP in a release. Replace `my_nex_app` below with your generated application name.
 
 ## Build a standalone release
 
@@ -51,5 +51,7 @@ docker run --rm -p 4000:4000 -e SECRET_KEY_BASE my_nex_app
 For the SaaS starter, mount a persistent volume with `-v my_nex_data:/app/db` before the image name to keep SQLite data across container replacements. For PostgreSQL, pass `-e DATABASE_URL -e DATABASE_SSL` with values configured in the environment. The application initializes the schema before accepting HTTP requests.
 
 ## Verify the deployment
+
+For an interactive app, verify a connected event after loading the initial HTML. Try the [counter](/examples/counter) and [dashboard](/examples/dashboard) online for examples of interactive updates. Run `examples/dashboard` locally to exercise login and protected routes.
 
 Request `/` and check the rendered page. For the basic starter, request `/api/hello` and check the greeting. For SaaS, use `/api/health` as a readiness probe and check that `database` is `ready`. An unauthenticated request to `/dashboard` should redirect to `/login`.

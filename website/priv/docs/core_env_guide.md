@@ -1,6 +1,6 @@
 # Environment Configuration (Nex.Env)
 
-Nex provides a simple yet powerful environment configuration system that not only automatically loads environment variables but also intelligently locates the project root directory in development environments.
+The development and start tasks call `Nex.Env.init()` before starting the application. A standalone application can call it explicitly or use environment variables supplied by its host.
 
 ## 1. Core Features
 
@@ -56,7 +56,7 @@ children = [{Nex.Supervisor, nex_opts}]
 Supervisor.start_link(children, strategy: :one_for_one)
 ```
 
-Pass `src_path` and `priv_dir` here when using non-default directories. See the [Nex v0.5.1 Contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for configuration boundaries.
+Pass `src_path` and `priv_dir` here when using non-default directories. See the [Nex framework contract](https://github.com/gofenix/nex/blob/main/NEX_CONTRACT.md) for configuration boundaries.
 
 ## 5. Best Practices
 

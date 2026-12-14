@@ -16,7 +16,7 @@ defmodule MyApp.Api.Chat do
 
   # Optional: Initial state when connection is upgraded
   def initial_state(req) do
-    %{user_id: req.cookies["user_id"] || "anonymous"}
+    %{room: req.path}
   end
 
   # Called when a client connects
@@ -29,7 +29,7 @@ defmodule MyApp.Api.Chat do
   # Called when a message is received from the client
   def handle_message(message, state) do
     # Broadcast to all subscribers
-    Nex.WebSocket.broadcast("chat_room:general", {:text, "#{state.user_id}: #{message}"})
+    Nex.WebSocket.broadcast("chat_room:general", "#{state.room}: #{message}")
     {:ok, state}
   end
 
@@ -47,7 +47,7 @@ Connect from the browser:
 ```javascript
 const ws = new WebSocket("ws://localhost:4000/ws/chat");
 ws.onmessage = (event) => console.log("Received:", event.data);
-ws.send("Hello world!");
+ws.onopen = () => ws.send("Hello world!");
 ```
 
 ## Rate Limiting (Nex.RateLimit)

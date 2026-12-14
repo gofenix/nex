@@ -1,9 +1,9 @@
 # Handle a click with LiveView
 
-Create `src/pages/index.ex` or replace its contents with this counter.
+In the [counter project](/examples/counter), replace `src/pages/index.ex` with this example. In other projects, change `Counter` to your application module.
 
 ```elixir
-defmodule MyApp.Pages.Index do
+defmodule Counter.Pages.Index do
   use Nex.Page
 
   def mount(), do: %{count: 0}

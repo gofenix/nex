@@ -2,13 +2,15 @@
 
 ## Migrating from HTMX to LiveView (source checkout)
 
+These steps cover the source checkout. The published Hex generator may use a different framework version. Follow [installation](/docs/getting_started) to run the checkout examples.
+
 1. Remove the HTMX script, request headers, response helpers and swap listeners. Use standard links for document navigation.
 2. Keep native SSR, static pages, ISR and APIs on `use Nex`. Keep ordinary HTTP form handlers on plain SSR pages only.
 3. For interactive pages, switch to `use Nex.Page`. Initialize a map in `mount()` or `mount(req)` and write `def render()` with implicit HEEx assigns. Keep writes out of mount because it runs again on connection.
 4. Replace action URLs with literal `phx-click`, `phx-change` or `phx-submit` names. Register events from external components using `events [:name]`. Replace HTML fragments with map patches from `increment(state)` or `add_todo(params, state)`.
 5. Remove custom client setup. Nex supplies the endpoint and scripts automatically. Rebuild the manifest and test the [counter and form](/docs/core_liveview_guide) over a connected browser session.
 
-## 0.5.1 (source checkout)
+## HTTP changes in 0.5.1
 
 ### Migrating from 0.5.0
 
@@ -42,7 +44,7 @@ mix do loadpaths --no-compile + nex.routes --json > routes.json
 ## [0.4.0] - 2026-03-11
 
 ### Features
-*   **Validator (`Nex.Validator`)**: Powerful data validation module to sanitize and validate incoming request parameters. Supports required fields, type casting (string, integer, float, boolean), custom regex formatting, and custom validation functions.
+*   **Validator (`Nex.Validator`)**: Checks required fields, value types, formats and custom rules. See [validation](/docs/core_validation_guide) for the current return values.
 *   **File Uploads (`Nex.Upload`)**: Built-in support for `multipart/form-data` uploads. Access files from `req.body`, validate them (size, type, extensions), and save them securely with built-in path-traversal protection.
 *   **Custom Error Pages**: You can now define a custom error module (e.g., `MyApp.ErrorPages`) in your configuration to completely customize the HTML returned for 404, 500, and other error statuses.
 

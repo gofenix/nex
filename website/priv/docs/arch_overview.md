@@ -1,50 +1,21 @@
-# Architecture and Design Decisions
+# Architecture
 
-Nex is dedicated to providing an extremely efficient Web architecture suitable for AI-assisted development. Understanding its internal mechanisms will help you build more robust applications.
+## From URL to HTML
 
-## 1. Request Processing Flow
+Bandit accepts the request. The Phoenix endpoint serves the LiveView client assets and socket. Other requests pass to `Nex.Router`, which routes public assets and passes application requests to the handler.
 
-A native HTTP request passes through these core components:
+The handler loads request state and runs the middleware. A plug can halt a request or change the method and path. File routes determine the page or API module. Plain pages render HEEx or return an HTTP response. The shared app layout and document wrap page HTML.
 
-1.  **Bandit (Web Server)**: High-performance underlying Web server receives raw TCP/HTTP requests.
-2.  **Nex.Router (Plug.Router)**: Parses basic paths, distinguishing between built-in endpoints (like hot reload) and business logic.
-3.  **Nex.Handler (Core Dispatcher)**:
-    *   **Context Preparation**: Prepares request state and runs middleware. Dispatch uses the rewritten method and path unless middleware halts.
-    *   **Security Validation**: Automatically performs CSRF validation (for plain SSR form handlers).
-    *   **Route Dispatch**: Dispatches to `Api` or `Pages` based on `RouteDiscovery` results.
-    *   **State Association**: Reads the page ID from the hidden `_nex_page_id` form field and associates it with `Nex.Store`.
-    *   **Result Conversion**: An assigns map from `mount/1` enters the page rendering pipeline. `Nex.Handler.Responder` handles `Nex.Response` and rendered HEEx results from the supported entry points.
+## From button to event
 
-## 2. Compile-Time Magic: `use Nex`
+A `Nex.Page` begins with an HTTP render. The browser connects to the LiveView socket and mounts again. LiveView associates the connected page with its own process. When an event arrives, Nex passes the current state and optional event parameters to its registered function. LiveView renders the changed values and sends the resulting diff.
 
-When you write `use Nex`, the framework performs the following behind the scenes:
+Literal event bindings in the page template register handlers at compile time. For events emitted by another module, declare the names explicitly with `events [:save]`. A native `handle_event/3` takes over dispatch. See [LiveView pages](/docs/core_liveview_guide).
 
-*   **Auto-Import**: Imports HEEx and helpers from `Nex.CSRF` and `Nex.Helpers`. It aliases `Nex.Cookie`, `Nex.Session`, and `Nex.Flash` in pages, components, layouts, and APIs.
-*   **Attribute Injection**: Automatically adds necessary metadata to the module to facilitate scanning by `RouteDiscovery`.
-*   **Development Assistance**: In development environments, injects metadata required for hot reloading.
+## From files to routes
 
-## 3. Route Discovery Mechanism (`RouteDiscovery`)
+Development discovers and caches file routes and invalidates them when source files change. A production [build](/docs/cli) validates handlers and writes a compiled route manifest. It also generates HTML for the public paths of static and revalidated pages.
 
-Nex does not use traditional route table files; instead, it adopts a **dynamic scanning + caching** mechanism:
+## Where data lives
 
-*   **Scanning Rules**: Upon startup, it scans all `.ex` files under `src/pages` and `src/api`.
-*   **Priority Algorithm**:
-    Static segments are preferred over dynamic segments, then catch-all and optional catch-all segments.
-*   **Hot Reload Support**: In development mode, file changes automatically trigger cache clearing, and the next request re-scans the file system, achieving second-level hot updates.
-
-## 4. Core Design Decisions
-
-### Why Choose ETS-Based Store?
-*   **Performance**: Avoids database IO overhead, supporting extremely high-frequency real-time interactions.
-*   **Concurrency**: Thanks to the BEAM concurrency model, each user's state is independent.
-*   **Simplified Logic**: Developers don't need to manage session synchronization; just `get` and `put`.
-
-### Why Share the Response Pipeline?
-*   **Consistency**: Plain SSR form handlers and APIs share HTTP status, headers, redirects, and streaming behavior.
-*   **DX (Developer Experience)**: Provides precise fix guidance upon errors, instead of having developers dig through source code.
-
-### LiveView dispatch
-
-Nex routes a `Nex.Page` file using the same filesystem conventions. The initial request renders HTML. The client connects to the framework endpoint and mounts the page again. Keep mount free of writes.
-
-Nex registers literal event names in the page template at compile time. External components require an explicit declaration such as `events [:save]`. The connected process passes state and optional parameters to the handler, merges its map patch, and sends a rendered diff to the browser.
+A LiveView process holds its own temporary state. Native HTTP page and session state use node-local ETS by default. Use a database for records that must survive restarts. See [scaling](/docs/scaling) for distributed deployments.

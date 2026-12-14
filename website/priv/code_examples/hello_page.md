@@ -6,10 +6,14 @@ defmodule MyApp.Pages.Hello do
 
   def render() do
     ~H"""
-    <button phx-click="increment">Count: {@count}</button>
+    <button phx-click="increment">
+      Count: {@count}
+    </button>
     """
   end
 
-  def increment(state), do: %{count: state.count + 1}
+  def increment(state) do
+    %{count: state.count + 1}
+  end
 end
 ```

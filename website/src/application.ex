@@ -4,7 +4,7 @@ defmodule NexWebsite.Application do
 
   @impl true
   def start(_type, _args) do
-    # Website-specific application processes (if any)
+    Nex.Config.configure(plugs: [NexWebsite.DemoRoutes])
     children = []
 
     opts = [strategy: :one_for_one, name: NexWebsite.Supervisor]

@@ -15,7 +15,7 @@ defmodule MyApp.Components.Buttons do
 
   def primary_button(assigns) do
     ~H"""
-    <button class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition">
+    <button>
       {render_slot(@inner_block)}
     </button>
     """
@@ -29,7 +29,7 @@ In a page, you can use the `<.component_name />` syntax to call it.
 ```elixir
 def render(assigns) do
   ~H"""
-  <div class="p-4">
+  <div>
     <MyApp.Components.Buttons.primary_button>
       Submit Application
     </MyApp.Components.Buttons.primary_button>
@@ -48,11 +48,11 @@ Slots allow you to pass complex HTML content to components.
 ```elixir
 def card(assigns) do
   ~H"""
-  <div class="border rounded shadow">
-    <div class="p-4 border-b font-bold bg-gray-50">
+  <div>
+    <div>
       {render_slot(@header)}
     </div>
-    <div class="p-4">
+    <div>
       {render_slot(@inner_block)}
     </div>
   </div>
@@ -74,7 +74,7 @@ end
 
 ### Core Variables
 *   **`@inner_content`**: Must be rendered, representing the core HTML of the page. Use `{raw(@inner_content)}` to render it.
-*   **`@title`**: The page title, returned by the page module's `mount/1` (defaults to "Nex App").
+*   **`@title`**: Return a `title` key from mount to override the default "Nex App".
 
 ### Layout Example
 ```elixir
@@ -88,7 +88,7 @@ defmodule MyApp.Pages.Document do
       <head>
         <meta charset="UTF-8" />
         <title>{@title}</title>
-        <script src="https://cdn.tailwindcss.com"></script>
+        <link rel="stylesheet" href="/static/nex.css" />
       </head>
       <body>
         <nav>...</nav>
@@ -102,7 +102,7 @@ defmodule MyApp.Pages.Document do
 end
 ```
 
-Nex supplies the LiveView endpoint and client scripts automatically.
+Nex serves `priv/static/nex.css` at `/static/nex.css`. Use your own local stylesheet path if it differs. The document receives the title and inner content. Put page-specific metadata in `head(assigns)`. Nex supplies the LiveView endpoint and client scripts automatically. See the [blog](/examples/blog) for a shared layout.
 
 ## 4. Component Reuse Patterns
 

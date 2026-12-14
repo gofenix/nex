@@ -4,7 +4,7 @@ NexBase is Nex's companion database package. It provides a fluent query builder 
 
 ## 1. Installation
 
-For a local checkout of 0.5.1, add the following dependency to your project's `mix.exs`. Adjust the path to your checkout.
+For the source checkout, add the following dependency to your project's `mix.exs`. Adjust the path to your checkout.
 
 ```elixir
 {:nex_base, path: "../nex/nex_base"}
@@ -33,11 +33,11 @@ Your `.env` file:
 DATABASE_URL=postgresql://user:pass@host:5432/mydb
 ```
 
-> For SQLite, use `DATABASE_URL=sqlite:data/mydb.db` — NexBase auto-detects the adapter.
+For SQLite, add `{:ecto_sqlite3, "~> 0.17"}` to the dependency list, create the data directory and use `DATABASE_URL=sqlite://data/mydb.db`. The project in `examples/notes` creates its own database and tables on startup. The [online demo](/examples/notes) keeps edits in memory.
 
 ## 3. Query Builder
 
-The query builder uses a fluent pipe-based API. All queries return `{:ok, rows}` or `{:error, reason}`.
+The query builder uses a fluent pipe-based API. Use `select()` after a write to request the affected rows. Use `single()` to unwrap a single result.
 
 ### SELECT
 
@@ -53,7 +53,7 @@ The query builder uses a fluent pipe-based API. All queries return `{:ok, rows}`
   |> NexBase.run()
 
 # Single row
-{:ok, [user]} = NexBase.from("users")
+{:ok, user} = NexBase.from("users")
   |> NexBase.eq(:id, id)
   |> NexBase.single()
   |> NexBase.run()
@@ -69,6 +69,7 @@ The query builder uses a fluent pipe-based API. All queries return `{:ok, rows}`
 ```elixir
 {:ok, [new_user]} = NexBase.from("users")
   |> NexBase.insert(%{name: "Alice", email: "alice@example.com"})
+  |> NexBase.select()
   |> NexBase.run()
 ```
 
@@ -78,6 +79,7 @@ The query builder uses a fluent pipe-based API. All queries return `{:ok, rows}`
 {:ok, [updated]} = NexBase.from("users")
   |> NexBase.eq(:id, id)
   |> NexBase.update(%{name: "Bob"})
+  |> NexBase.select()
   |> NexBase.run()
 ```
 

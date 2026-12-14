@@ -1,35 +1,29 @@
-# Frequently Asked Questions (FAQ)
+# Frequently asked questions
 
-## 1. Routing and Access
+## Why is Nex.Page unavailable?
 
-### Q: Why is my new file not taking effect?
-**A**: Ensure the file is located in the `src/pages/` or `src/api/` directory and has the `.ex` extension. In development mode, Nex automatically scans for new files, but if there's a compilation error, the route might not be registered. Please check the terminal output.
+The LiveView examples use the framework in the source checkout. Check the `nex_core` dependency in `mix.exs`. Start with the [checkout instructions](/docs/getting_started) if your published package lacks this module.
 
-### Q: What if dynamic route `[id].ex` and static route `new.ex` conflict?
-**A**: Nex prioritizes static paths. Visiting `/users/new` will match `new.ex`, while visiting `/users/123` will match `[id].ex`.
+## Why is my new page missing?
 
-## 2. Interaction and Response
+Check that its filename ends in `.ex` and its module matches the application and route. Run `mix nex.check` and `mix nex.routes`. Static names win over dynamic segments, so `users/new.ex` takes precedence over `users/[id].ex`. Production deployments need a fresh build after a route change.
 
-### Why does my button do nothing?
+## Why does the page load but clicks do nothing?
 
-Check that the module uses `Nex.Page` and the browser connected to LiveView. Match the literal `phx-click` name to the handler. Add `events [:increment]` if a component in another module emits the event.
+HTML can arrive before the WebSocket connects. Check that the page uses `Nex.Page`, the scripts under `/nex/` load and `/nex/live/websocket` upgrades successfully. Check the [proxy configuration](/docs/tutorial_06_deployment) if it only fails in production.
 
-### Why did my form lose its values?
+Match each literal event to a handler. Declare `events [:increment]` for an event emitted by another module. A native `handle_event/3` takes over all event dispatch for its page.
 
-Initialize each field in mount. Use `phx-change` to update the draft, bind the input value to its assign, and return only changed keys. A new mount resets transient values.
+## Why does mount run twice?
 
-## 3. State Management (Nex.Store)
+The HTTP request renders the initial document. LiveView mounts again on connection and may repeat that work after reconnecting. Keep database writes in event handlers. Subscribe to real-time updates only on a connected socket.
 
-### Q: Why is my shopping cart empty after refreshing the page?
-**A**: This is the design intent of **Nex.Store**. State is bound to the `page_id`, and a full page refresh generates a new ID. If you need persistent storage, please use a database.
+## Why did my form or cart reset?
 
-### Q: Does `Nex.Store` cause memory overflow?
-**A**: No. Nex has a built-in TTL (Time To Live) cleanup mechanism; state automatically expires after 1 hour by default. Additionally, a background process performs a full scan every 5 minutes.
+Each LiveView has temporary state. Use `phx-change` and a bound input value for a draft. A full page load starts fresh. Save important records to a database, then load them on mount. The [Notes demo](/examples/notes) is temporary. Run `examples/notes` locally to see SQLite persistence.
 
-## 4. Deployment and Environment
+`Nex.Store` tracks temporary HTTP state by page ID. A refresh gets a different ID. Expiry removes old entries but places no fixed cap on memory. See [sessions and flash](/docs/core_state_guide).
 
-### Q: How do I set keys in production?
-**A**: Set the environment variable `SECRET_KEY_BASE`. You can generate a sufficiently long random string using `mix phx.gen.secret`.
+## How do I run behind HTTPS?
 
-### Q: Is HTTPS supported?
-**A**: Nex focuses on Web logic. In production, we recommend placing Nginx or Caddy in front of Nex to handle SSL/TLS certificates.
+Set a stable `SECRET_KEY_BASE` on each instance. A reverse proxy can terminate TLS and forward WebSocket upgrades. Configure `NEX_LIVE_ORIGIN` when the public origin differs from the connection Nex receives. See [deployment](/docs/tutorial_06_deployment).

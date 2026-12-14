@@ -18,17 +18,14 @@ When you need to capture parameters in a URL, use the square bracket syntax for 
 *   `src/pages/users/[id].ex` -> `/users/123` (params: `id="123"`)
 *   `src/pages/posts/[slug].ex` -> `/posts/hello-nex` (params: `slug="hello-nex"`)
 
-Accessing parameters in code:
+Create `src/pages/users/[id].ex` in the counter project. Open `/users/123` to see the selected ID.
+
 ```elixir
-defmodule MyApp.Pages.Users.Id do
-  use Nex
-  
-  def mount(req) do
-    case Accounts.find_user(req.query["id"]) do
-      nil -> Nex.status(404)
-      user -> %{user: user}
-    end
-  end
+defmodule Counter.Pages.Users.Id do
+  use Nex.Page
+
+  def mount(req), do: %{id: req.query["id"]}
+  def render(), do: ~H"<h1>User {@id}</h1>"
 end
 ```
 
@@ -62,6 +59,8 @@ Example: Visiting `/users/new`
 *   If `src/pages/users/new.ex` exists, it will take priority over `src/pages/users/[id].ex`.
 
 Dispatch uses the method and path segments returned by middleware unless it halts the request. HEAD uses GET without a response body. OPTIONS on a matched route defaults to 204 with an `Allow` header. APIs can override these defaults with `head/1` and `options/1`. Unsupported HTTP methods return 405.
+
+The source projects for [Blog](/examples/blog) and [Notes](/examples/notes) use dynamic routes for Markdown posts and saved notes.
 
 ## 6. Native form handlers
 

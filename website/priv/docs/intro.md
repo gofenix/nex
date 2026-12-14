@@ -1,12 +1,21 @@
 # What is Nex?
 
-Nex maps Elixir files to routes. A page in `src/pages/tasks.ex` serves `/tasks`. An API in `src/api/tasks.ex` serves `/api/tasks`.
+Nex is an Elixir web framework with file-based routing. An interactive page keeps its template and event handlers together. You write Elixir and HEEx. Nex loads the Phoenix LiveView client and connects it to the server.
 
-## Choose a page model
+[Run the counter](/getting_started) or [try it online](/examples/counter). The LiveView guides describe the source checkout. See [installation](/docs/getting_started) for the stable Hex workflow.
 
-- For interactive controls, use [LiveView pages](/docs/core_liveview_guide). A `Nex.Page` module initializes state, renders HEEx and handles browser events.
-- For HTML on each request, use [native SSR](/docs/tutorial_01_first_page) with `use Nex`. A [native form](/docs/core_action_guide) can submit to a named HTTP handler.
-- For public pages, choose [static rendering or ISR](/docs/static_rendering) to generate HTML at build time and optionally refresh it after an interval.
-- For [JSON APIs](/docs/adv_api_guide), read URL parameters from `req.query` and submitted values from `req.body`.
+## Start with a page
 
-Try the [quick start](/docs/getting_started) or browse the [documentation index](/docs/index). Upgrading an existing app? Read the [migration notes](/docs/release_notes).
+Put a file in `src/pages/` to give it a URL. For example, `src/pages/tasks.ex` serves `/tasks`. In a `use Nex.Page` module, return initial state from `mount()`, display it in `render()`, then handle browser events by returning the changed values.
+
+- [Handle a click](/docs/tutorial_02_events) to see how a state change reaches the browser.
+- [Build a form](/docs/tutorial_03_forms) to preview input and submit a task.
+- [Choose where to store data](/docs/tutorial_04_state) before you rely on it surviving a reload.
+
+## Choose how to serve a request
+
+For plain HTML, use `use Nex` and render on each request. Public pages can opt into [static rendering and regeneration](/docs/static_rendering). The project in `examples/blog` demonstrates both modes. [Browse sample posts](/examples/blog) online.
+
+For a JSON API, put the handler in `src/api/`. Read path and query parameters from `req.query` and submitted data from `req.body`. See [HTTP APIs](/docs/adv_api_guide).
+
+Browse [all guides](/docs/index) or [compare the six examples](/#examples).

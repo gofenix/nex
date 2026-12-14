@@ -17,7 +17,7 @@ defmodule NexWebsite.WebsiteTest do
 
     File.cd!(System.tmp_dir!(), fn ->
       for path <- ["/", "/features", "/getting_started", "/docs", "/docs/intro"] do
-        get(path) |> assert_status(200) |> assert_html(~s(data-theme="cupcake"))
+        get(path) |> assert_status(200) |> assert_html("/static/site.css")
       end
     end)
   end
@@ -51,6 +51,10 @@ defmodule NexWebsite.WebsiteTest do
              )
 
     assert length(Regex.scan(~r/View source/, conn.resp_body)) == 6
+
+    assert Regex.scan(~r|href="/examples/([^"]+)"|, conn.resp_body, capture: :all_but_first)
+           |> List.flatten() == ~w(counter todos blog notes chat dashboard)
+
     assert_html(conn, root <> "showcase/bestof_ex")
   end
 
