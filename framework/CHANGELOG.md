@@ -18,6 +18,7 @@ These changes are available in source only. Hex packages at version 0.5.1 do not
 - Add opt-in Mnesia replication for page and session state with a majority of replicas required for reads and writes.
 - Check handler signatures, guards, aliases, and render patterns across function clauses.
 - Preserve flash messages during concurrent requests.
+- Apply cookie changes in call order so clearing a session and setting a logout flash issues a fresh anonymous session.
 - Reuse static page preparation across requests after prefetching and allow retries after transient failures.
 - Test standalone OTP releases for the basic and SaaS starters using locally built Hex packages.
 

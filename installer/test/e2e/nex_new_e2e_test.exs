@@ -215,7 +215,19 @@ defmodule Mix.Tasks.Nex.NewE2ETest do
 
         base = "http://127.0.0.1:#{port}"
         credentials = %{email: "test@example.com", password: "password123"}
-        assert {200, signup} = http_get(port, "/signup")
+
+        favicon = Req.get!(base <> "/favicon.ico", redirect: false)
+        assert favicon.status == 404
+
+        favicon_cookies =
+          Req.Response.get_header(favicon, "set-cookie")
+          |> Enum.map_join("; ", &hd(String.split(&1, ";")))
+
+        assert %Req.Response{status: 200, body: signup} =
+                 Req.get!(base <> "/signup", headers: [{"cookie", favicon_cookies}])
+
+        refute signup =~ "Please sign in to continue."
+        assert Req.get!(base <> "/favicon.ico/private", redirect: false).status == 302
 
         assert %Req.Response{status: 403} =
                  Req.post!(base <> "/api/signup", form: credentials, redirect: false)

@@ -75,6 +75,33 @@ defmodule Nex.FlashLifecycleTest do
     refute get("/", from: saved).resp_body =~ "saved"
   end
 
+  test "logout replaces the login cookie and carries a one-time flash without reviving the user" do
+    login = Plug.Test.conn(:post, "/login") |> Nex.Handler.Lifecycle.prepare()
+    Nex.Session.put(:user, "alice")
+    login = Plug.Conn.send_resp(login, 204, "")
+
+    logout =
+      Plug.Test.conn(:post, "/logout")
+      |> Plug.Test.recycle_cookies(login)
+      |> Nex.Handler.Lifecycle.prepare()
+
+    assert Nex.Session.get(:user) == "alice"
+    Nex.Session.clear()
+    Nex.Flash.put(:notice, "logged out")
+    logout = Nex.Handler.Responder.send_response(logout, Nex.redirect("/"))
+
+    assert logout.resp_cookies["_nex_session"].max_age > 0
+    refute logout.resp_cookies["_nex_session"].value == login.resp_cookies["_nex_session"].value
+    Process.put(:during_mount, fn -> refute Nex.Session.get(:user) end)
+    assert get("/", from: logout).resp_body =~ "logged out/logged out"
+
+    for previous <- [logout, login] do
+      page = get("/", from: previous)
+      assert page.status == 200
+      refute page.resp_body =~ "logged out"
+    end
+  end
+
   test "the next dynamic page also consumes unread flash" do
     saved = post("/save")
     assert get("/silent", from: saved).status == 200

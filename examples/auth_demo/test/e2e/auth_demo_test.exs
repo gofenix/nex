@@ -1,6 +1,17 @@
 defmodule AuthDemo.E2ETest do
   use AuthDemo.ExampleCase
 
+  test "a favicon request leaves the public login page free of auth errors", %{client: client} do
+    {home, jar} = HTTP.get(client, "/")
+    assert_status(home, 200)
+    {favicon, jar} = HTTP.get(client, "/favicon.ico", jar: jar)
+    assert favicon.status in [200, 404]
+    refute HTTP.header(favicon, "location")
+    {login, _jar} = HTTP.get(client, "/login", jar: jar)
+    assert_status(login, 200)
+    refute login.body =~ "Please log in to access that page."
+  end
+
   test "protects the dashboard, logs in, and logs out", %{
     client: client,
     cookie_jar: jar
@@ -75,6 +86,7 @@ defmodule AuthDemo.E2ETest do
 
     {logged_out_home, jar} = HTTP.get(client, "/", jar: jar)
     assert_has_test_id(logged_out_home.body, "auth-home-page")
+    assert_test_id_contains(logged_out_home.body, "auth-flash-success", "Logged out successfully")
     assert_test_id_contains(logged_out_home.body, "auth-session-state", "Not logged in")
 
     {redirected_again, _jar} = HTTP.get(client, "/dashboard", jar: jar)

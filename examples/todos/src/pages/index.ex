@@ -16,7 +16,7 @@ defmodule Todos.Pages.Index do
     <div data-testid="todos-page" class="max-w-md mx-auto">
       <h1 class="text-3xl font-bold text-gray-800 mb-6">Todo List</h1>
 
-      <form id={"todo-form-#{@form_id}"} phx-submit="create_todo"
+      <form id={"todo-form-#{@form_id}"} phx-submit="create_todo" phx-update="ignore"
             data-testid="todo-form"
             class="mb-6 flex gap-2">
         <input type="text"

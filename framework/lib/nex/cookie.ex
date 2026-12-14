@@ -26,8 +26,8 @@ defmodule Nex.Cookie do
     conn
   end
 
-  @doc "Adds queued cookie changes to the response."
-  def apply_to_conn(conn), do: Enum.reduce(Process.get(@pending_key, []), conn, &apply_cookie/2)
+  @doc "Applies queued cookie changes in call order. The last change for a name wins."
+  def apply_to_conn(conn), do: List.foldr(Process.get(@pending_key, []), conn, &apply_cookie/2)
   @doc "Clears request cookies and queued changes from the current process."
   def clear_process_state do
     Process.delete(@pending_key)

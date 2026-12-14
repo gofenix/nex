@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - Generate a LiveView counter and native CSRF-protected POST forms.
+- Prevent browser favicon requests from adding a sign-in warning to the SaaS signup page.
 
 ## [Nex 0.5.1] - 2026-12-13
 

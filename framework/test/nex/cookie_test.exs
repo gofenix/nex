@@ -144,6 +144,17 @@ defmodule Nex.CookieTest do
       assert conn.resp_cookies["theme"].value == "light"
     end
 
+    test "the last change wins when a cookie is replaced or deleted" do
+      Cookie.delete(:session)
+      Cookie.put(:session, "replacement", max_age: 3600)
+      Cookie.put(:theme, "light")
+      Cookie.delete(:theme)
+
+      conn = Plug.Test.conn(:get, "/") |> Cookie.apply_to_conn()
+      assert %{value: "replacement", max_age: 3600} = conn.resp_cookies["session"]
+      assert %{value: "", max_age: 0} = conn.resp_cookies["theme"]
+    end
+
     test "applies pending delete cookies with max_age=0" do
       Cookie.delete(:session)
 

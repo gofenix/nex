@@ -3,7 +3,7 @@ defmodule AuthDemo.Plugs.RequireAuth do
 
   # Public paths that don't require authentication
   @public_prefixes [["login"], ["static"], ["nex"]]
-  @public_exact [[], ["api", "authenticate"], ["api", "set_theme"]]
+  @public_exact [[], ["favicon.ico"], ["api", "authenticate"], ["api", "set_theme"]]
 
   def init(opts), do: opts
 
