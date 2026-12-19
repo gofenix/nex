@@ -128,13 +128,11 @@ defmodule Nex.StateTable do
     ]) == 1
   end
 
-  def cleanup_expired(table) do
-    now = System.system_time(:millisecond)
-
+  def cleanup_expired(table, now \\ System.system_time(:millisecond)) do
     if Nex.Config.state_node() == :mnesia do
       ReplicatedState.cleanup_expired(table, now)
     else
-      :ets.select_delete(table, [{{:_, :_, :"$1"}, [{:<, :"$1", now}], [true]}])
+      :ets.select_delete(table, [{{:_, :_, :"$1"}, [{:"=<", :"$1", now}], [true]}])
     end
   end
 end

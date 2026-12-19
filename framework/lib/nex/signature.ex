@@ -120,24 +120,33 @@ defmodule Nex.Signature do
   defp match_guard(%{args: [arg], guard: guard}, method) do
     type = if method == :render, do: :map, else: {:req, method}
 
-    with {:ok, bindings} <- bind(arg, type, %{}) do
-      condition(guard, bindings)
-    else
-      _ -> false
+    case bind(arg, type, {%{}, false}) do
+      :error -> false
+      {vars, partial?} -> coverage_result(partial?, condition(guard, vars))
     end
   end
 
   defp match_guard(_, _), do: false
 
+  defp coverage_result(_, outcome) when outcome in [false, :invalid], do: false
+  defp coverage_result(true, _), do: :unknown
+  defp coverage_result(false, outcome), do: outcome
+
   def action?(clauses), do: action_coverage(clauses) != :error
 
   def action_coverage(clauses) do
-    clauses
-    |> Enum.filter(fn
-      %{args: [arg]} -> explicit?(arg)
-      _ -> false
-    end)
-    |> coverage(~w(POST PUT PATCH DELETE))
+    explicit =
+      Enum.filter(clauses, fn
+        %{args: [arg]} -> explicit?(arg)
+        _ -> false
+      end)
+
+    methods = ~w(POST PUT PATCH DELETE)
+    # A fallback can complete an already registered action, never register a helper.
+    case coverage(explicit, methods) do
+      {:unknown, _} -> coverage(clauses, methods)
+      result -> result
+    end
   end
 
   defp explicit?({:=, _, [a, b]}), do: explicit?(a) or explicit?(b)
@@ -164,39 +173,50 @@ defmodule Nex.Signature do
   defp other_struct?({:%, _, [{:__aliases__, _, parts}, _]}), do: parts != [:Nex, :Req]
   defp other_struct?(_), do: false
 
+  # Track possible partial matches alongside the types available to guards.
   defp bind(_, :invalid, _), do: :error
+  defp bind(_, _, :error), do: :error
 
-  defp bind({:=, _, [left, right]}, type, vars) do
-    with {:ok, vars} <- bind(left, type, vars), do: bind(right, type, vars)
-  end
+  defp bind({:=, _, [left, right]}, type, state),
+    do: bind(right, type, bind(left, type, state))
 
-  defp bind({name, _, context}, type, vars) when is_atom(context) and is_atom(name),
-    do: {:ok, Map.put(vars, name, type)}
+  defp bind({:_, _, context}, _, state) when is_atom(context), do: state
 
-  defp bind({:%, _, [{:__aliases__, _, [:Nex, :Req]}, {:%{}, _, fields}]}, {:req, _} = type, vars) do
-    Enum.reduce_while(fields, {:ok, vars}, fn {key, pattern}, {:ok, acc} ->
-      case bind(pattern, field(type, key), acc) do
-        {:ok, next} -> {:cont, {:ok, next}}
-        :error -> {:halt, :error}
-      end
+  defp bind({name, _, context}, type, {vars, partial?}) when is_atom(context) and is_atom(name),
+    do: {Map.put(vars, name, type), partial? or Map.has_key?(vars, name)}
+
+  defp bind(
+         {:%, _, [{:__aliases__, _, [:Nex, :Req]}, fields]},
+         {:req, _} = type,
+         state
+       ),
+       do: bind(fields, type, state)
+
+  defp bind({:%{}, _, fields}, {:req, _} = type, state) do
+    Enum.reduce(fields, state, fn {key, pattern}, acc ->
+      bind(pattern, field(type, key), acc)
     end)
   end
 
-  defp bind({:%{}, _, _}, :map, vars), do: {:ok, vars}
-  defp bind(_, :unknown, vars), do: {:ok, vars}
-  defp bind(value, {:literal, value}, vars), do: {:ok, vars}
-  defp bind(value, :binary, vars) when is_binary(value), do: {:ok, vars}
-  defp bind({:<<>>, _, _}, :binary, vars), do: {:ok, vars}
+  defp bind({:%{}, _, []}, :map, state), do: state
+  defp bind({:%{}, _, _}, :map, {vars, _}), do: {vars, true}
+  defp bind(_, :unknown, {vars, _}), do: {vars, true}
+  defp bind(value, {:literal, value}, state), do: state
+  defp bind(value, :binary, {vars, _}) when is_binary(value), do: {vars, true}
+  defp bind({:<<>>, _, _}, :binary, {vars, _}), do: {vars, true}
   defp bind(_, _, _), do: :error
 
+  defp field({:req, _}, :__struct__), do: {:literal, Nex.Req}
   defp field({:req, method}, :method), do: {:literal, method}
   defp field({:req, _}, :path), do: :binary
   defp field({:req, _}, key) when key in [:query, :headers, :cookies, :private], do: :map
   defp field({:req, _}, :body), do: :unknown
   defp field({:req, _}, _), do: :invalid
+  defp field(:invalid, _), do: :invalid
   defp field(_, _), do: :unknown
 
   # A guard we cannot prove false must not prevent a valid application from building.
+  defp value({:__aliases__, _, [:Nex, :Req]}, _), do: {:literal, Nex.Req}
   defp value({name, _, context}, vars) when is_atom(context), do: Map.get(vars, name, :unknown)
   defp value({{:., _, [base, key]}, _, []}, vars), do: field(value(base, vars), key)
 
@@ -219,7 +239,7 @@ defmodule Nex.Signature do
 
   defp equal?(left, right, _) do
     cond do
-      :invalid in [left, right] -> false
+      :invalid in [left, right] -> :invalid
       :unknown in [left, right] -> :unknown
       kind(left) != kind(right) -> false
       true -> :unknown
@@ -230,14 +250,7 @@ defmodule Nex.Signature do
   defp condition({:not, _, [expr]}, vars), do: negate(condition(expr, vars))
 
   defp condition({op, _, [a, b]}, vars) when op in [:and, :or, :when] do
-    results = [condition(a, vars), condition(b, vars)]
-    absorbing = op != :and
-
-    cond do
-      absorbing in results -> absorbing
-      :unknown in results -> :unknown
-      true -> not absorbing
-    end
+    combine(op, condition(a, vars), condition(b, vars))
   end
 
   defp condition({op, _, [a, b]}, vars) when op in [:==, :===, :!=, :!==] do
@@ -247,17 +260,18 @@ defmodule Nex.Signature do
 
   defp condition({:in, _, [left, list]}, vars) when is_list(list) do
     subject = value(left, vars)
-    results = Enum.map(list, &equal?(subject, value(&1, vars), true))
 
-    cond do
-      true in results -> true
-      :unknown in results -> :unknown
-      true -> false
-    end
+    Enum.reduce(list, false, fn item, acc ->
+      combine(:or, acc, equal?(subject, value(item, vars), true))
+    end)
   end
 
   defp condition({:is_struct, _, [arg, {:__aliases__, _, parts}]}, vars) do
-    if match?({:req, _}, value(arg, vars)), do: parts == [:Nex, :Req], else: :unknown
+    case value(arg, vars) do
+      {:req, _} -> parts == [:Nex, :Req]
+      :invalid -> :invalid
+      _ -> :unknown
+    end
   end
 
   defp condition({test, _, [arg]}, vars)
@@ -281,6 +295,8 @@ defmodule Nex.Signature do
             ] do
     case value(arg, vars) do
       {:req, _} -> test in [:is_map, :is_struct]
+      :invalid -> :invalid
+      :map when test == :is_struct -> :unknown
       :map -> test == :is_map
       :binary -> test in [:is_binary, :is_bitstring]
       {:literal, value} when is_binary(value) -> test in [:is_binary, :is_bitstring]
@@ -289,6 +305,18 @@ defmodule Nex.Signature do
   end
 
   defp condition(_, _), do: :unknown
+
+  # An exception aborts one guard, even under negation. A new "when" starts
+  # an independent guard, while "or" evaluates the right side only on false.
+  defp combine(:when, true, _), do: true
+  defp combine(:when, _, true), do: true
+  defp combine(:when, :unknown, _), do: :unknown
+  defp combine(:when, _, right), do: right
+  defp combine(:and, true, right), do: right
+  defp combine(:or, false, right), do: right
+  defp combine(_, left, _), do: left
+
+  defp negate(:invalid), do: :invalid
   defp negate(:unknown), do: :unknown
   defp negate(bool), do: not bool
 end

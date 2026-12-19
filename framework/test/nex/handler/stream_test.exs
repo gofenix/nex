@@ -8,6 +8,37 @@ defmodule Nex.Handler.StreamTest do
   alias Nex.Response
 
   describe "handle_sse_response/2" do
+    test "keeps mixed line endings and empty lines in one plain event" do
+      assert stream(["a\r\nb\rc\n\nevent: x\n"]) ==
+               "data: a\ndata: b\ndata: c\ndata: \ndata: event: x\ndata: \n\n"
+    end
+
+    test "frames named data including trailing empty lines" do
+      assert stream([%{event: "update", data: "data: a\r\nb\rc\r\r"}]) ==
+               "event: update\ndata: data: a\ndata: b\ndata: c\ndata: \ndata: \n\n"
+    end
+
+    test "preserves empty and blank-only payloads" do
+      assert stream(["", "\n\n", %{event: "empty", data: "\r\n"}]) ==
+               "data: \n\ndata: \ndata: \ndata: \n\nevent: empty\ndata: \ndata: \n\n"
+    end
+
+    test "passes raw bytes and legacy preframed strings through unchanged" do
+      assert stream([{:raw, <<255>>}, "data: a\n\n", "event: x\r\ndata: b\r\n\r\n"]) ==
+               <<255>> <> "data: a\n\nevent: x\r\ndata: b\r\n\r\n"
+    end
+
+    test "rejects line breaks in event names before writing the event" do
+      for separator <- ["\r", "\n", "\r\n"] do
+        assert capture_log(fn ->
+                 assert stream(["ok", %{event: "x#{separator}data: y", data: "bad"}]) ==
+                          "data: ok\n\n"
+               end) =~ "SSE event names cannot contain line breaks"
+
+        refute Process.get(:nex_sse_conn)
+      end
+    end
+
     test "streams SSE formatted chunks" do
       conn = conn(:get, "/")
 
@@ -67,5 +98,10 @@ defmodule Nex.Handler.StreamTest do
 
       refute Process.get(:nex_sse_conn)
     end
+  end
+
+  defp stream(events) do
+    response = %Response{status: 200, body: fn send_fn -> Enum.each(events, send_fn) end}
+    Stream.handle_sse_response(conn(:get, "/"), response).resp_body
   end
 end

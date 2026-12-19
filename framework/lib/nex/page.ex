@@ -28,7 +28,8 @@ defmodule Nex.Page do
   Explicitly enabling it can expose credentials in logs.
 
   A handler accepts `state` or `params, state`, returning a
-  map of changed assigns. Validate event parameters and authorize each operation.
+  map of changed assigns. LiveView owns `:__changed__`, so patches cannot set it.
+  Validate event parameters and authorize each operation.
 
   Literal events in the page's render template are registered at compile time.
   Use `events [:save, :remove]` for bindings in other modules or dynamic names.
@@ -120,8 +121,7 @@ defmodule Nex.Page do
           acc
       end)
 
-    for {kind, _, attrs, _} <- Enum.reverse(tokens),
-        kind in [:tag, :local_component, :remote_component],
+    for attrs <- event_attributes(Enum.reverse(tokens), nil),
         not List.keymember?(attrs, "phx-target", 0),
         {name, value, _} <- attrs,
         name in @bindings,
@@ -130,6 +130,29 @@ defmodule Nex.Page do
         uniq: true,
         do: event
   end
+
+  # HEEx tokenizes markup inside textarea and title as tags. Browsers treat it as text.
+  defp event_attributes([], _), do: []
+
+  defp event_attributes([{:close, :tag, name, _} | rest], name),
+    do: event_attributes(rest, nil)
+
+  defp event_attributes([{kind, name, attrs, meta} | rest], nil)
+       when kind in [:tag, :local_component, :remote_component] do
+    skip =
+      if kind == :tag and meta[:closing] != :self and
+           String.downcase(name, :ascii) in ~w(textarea title script style),
+         do: name
+
+    attrs =
+      for {key, value, location} <- attrs,
+          is_binary(key),
+          do: {String.downcase(key, :ascii), value, location}
+
+    [attrs | event_attributes(rest, skip)]
+  end
+
+  defp event_attributes([_ | rest], skip), do: event_attributes(rest, skip)
 
   defp literal({:string, event, _}), do: event
 
@@ -247,6 +270,12 @@ defmodule Nex.Page do
   end
 
   @doc false
+  def patch(_, %{__changed__: _}) do
+    raise %ArgumentError{
+      message: ":__changed__ is managed by LiveView and cannot be set by a page patch"
+    }
+  end
+
   def patch(socket, map) when is_map(map) and not is_struct(map) do
     Phoenix.Component.assign(socket, map)
   end

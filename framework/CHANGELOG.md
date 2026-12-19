@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 These changes are available in source only. Hex packages at version 0.5.1 do not include them.
 
+- Preserve multiline SSE payloads in one event and reject line breaks in event names.
+- Show the function arity on development error pages when stack frames contain argument lists.
+- Warn when request patterns may not cover all inputs and return HTTP 400 for unmatched request input.
+- Keep targeted and text-only HTML content out of page event registration.
+- Isolate rate counters configured with different window lengths.
+- Protect LiveView change tracking from page updates.
+- Add regression tests and Lynx laws for issues found in the framework audit.
 - Expanded Lynx proof coverage and added continuous integration checks.
 - Give fixed-window rate counters a dedicated ETS owner so concurrent first requests and request exits cannot lose counters.
 - Added an opt-in Lynx proof suite for selected Nex properties, verified with Lean.

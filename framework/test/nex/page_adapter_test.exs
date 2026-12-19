@@ -37,6 +37,33 @@ defmodule Nex.PageAdapterTest do
     def remove(state), do: %{entries: tl(state.entries)}
   end
 
+  defmodule InvalidTracking do
+    use Nex.Page
+    def mount(), do: %{__changed__: nil}
+    def render(), do: ~H"<button phx-click='replace'>Replace</button>"
+    def replace(_state), do: %{count: 1, __changed__: :broken}
+  end
+
+  test "mount and event patches cannot replace LiveView change tracking" do
+    assert_raise ArgumentError, ~r/__changed__/, fn ->
+      InvalidTracking.mount(%{}, %{}, %Socket{})
+    end
+
+    assert_raise ArgumentError, ~r/__changed__/, fn ->
+      InvalidTracking.handle_event("replace", %{}, %Socket{})
+    end
+  end
+
+  test "other patch keys retain Phoenix assign semantics" do
+    assert Nex.Page.patch(%Socket{}, %{live_action: :edit}).assigns.live_action == :edit
+
+    for key <- [:flash, :streams] do
+      assert_raise ArgumentError, ~r/reserved assign/, fn ->
+        Nex.Page.patch(%Socket{}, %{key => %{}})
+      end
+    end
+  end
+
   defmodule Native do
     use Nex.Page, log: :info
     @impl true
@@ -96,6 +123,16 @@ defmodule Nex.PageAdapterTest do
            <Custom.button phx-click='cancel' />
            <div data-text="phx-click='fake'"></div>
            """) == ~w(fixed save cancel)
+  end
+
+  test "HTML target names ignore case and text-only contents do not register events" do
+    assert Nex.Page.literal_events(~S"""
+           <button PHX-TARGET="#child" phx-click="child">Child</button>
+           <textarea phx-focus="focus"><button phx-click="ghost">Text</button></textarea>
+           <textarea phx-blur="blur" />
+           <button PHX-CLICK="save">Save</button>
+           <button {@attrs} phx-click="after_text">Next</button>
+           """) == ~w(focus blur save after_text)
   end
 
   test "ambiguous, reserved, and missing event handlers fail during compilation" do

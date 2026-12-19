@@ -1,10 +1,27 @@
 # NexBase composition laws
 
 Run `scripts/prove.sh proof/composition.exs` with the pinned Lynx checkout
-and Lean toolchain. The [suite](composition.exs) contains 12 laws in two
+and Lean toolchain. The [suite](composition.exs) contains 18 laws in three
 groups. It calls the compiled builders and supervisor facade. Variables
 range over Lynx terms except for the integer range endpoints. Omitted
 struct fields have their declared defaults.
+
+## Single-row results (6)
+
+The proof module loads the private `handle_single/2` and `cardinality_error/1`
+definitions from NexBase source. Each law passes the query produced by the
+public setter to the actual result handler.
+
+- An empty counted page produces an error for `single/1` and
+  `{:ok, nil, total}` for `maybe_single/1`, for any total.
+- For any one row, the required case unwraps it to `{:ok, row}` and the
+  optional counted case returns `{:ok, row, 3}` for a supplied total of 3.
+- Two arbitrary rows produce the error tag in the required uncounted case
+  and the optional counted case, even if their values are identical.
+
+The SQLite integration tests check that SQL actually returns enough rows
+to distinguish duplicates and that both modes reject them with and without
+counts.
 
 ## Predicate composition and repo identity (4)
 
@@ -31,7 +48,7 @@ struct fields have their declared defaults.
 
 ## Boundaries
 
-These laws concern query state before execution. They cover default options,
+The builder laws cover default options,
 atom equality negation, list projections and an explicit connection.
 The recursive definitions use Lean partial fixpoints. The proofs establish
 successful results on the stated inputs without relying on cutoff branches

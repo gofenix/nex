@@ -353,14 +353,14 @@ defmodule NexBaseTest do
       assert is_list(q.data)
     end
 
-    test "single sets limit to 1" do
+    test "single allows a second row" do
       q = NexBase.from("users") |> NexBase.single()
-      assert q.limit == 1
+      assert q.limit == 2
     end
 
-    test "maybe_single sets limit to 1" do
+    test "maybe_single allows a second row" do
       q = NexBase.from("users") |> NexBase.maybe_single()
-      assert q.limit == 1
+      assert q.limit == 2
     end
 
     test "range sets limit and offset" do
@@ -826,16 +826,16 @@ defmodule NexBaseTest do
   end
 
   describe "Supabase parity: single / maybeSingle" do
-    test "single sets single flag and limit 1" do
+    test "single sets single flag and limit 2" do
       q = NexBase.from("users") |> NexBase.single()
       assert q.single == true
-      assert q.limit == 1
+      assert q.limit == 2
     end
 
-    test "maybe_single sets maybe_single flag and limit 1" do
+    test "maybe_single sets maybe_single flag and limit 2" do
       q = NexBase.from("users") |> NexBase.maybe_single()
       assert q.maybe_single == true
-      assert q.limit == 1
+      assert q.limit == 2
     end
 
     test "single() unwraps a single row at run time" do

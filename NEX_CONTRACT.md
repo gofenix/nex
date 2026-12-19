@@ -33,7 +33,7 @@ Use `Nex.Page` for interactive pages under `src/pages/`. Nex routes the file and
 - Return a map from `mount()` or `mount(req)`. Use `req.query` for path and query parameters. The LiveView mount request reconstructs the URL and query, with empty headers, cookies and private data. Mount runs for the initial render and again on connection. Keep writes in authorized events.
 - Write `def render()` with implicit HEEx assigns such as `{@count}`.
 - Literal `phx-click`, `phx-change` and `phx-submit` names in the page template register events. For dynamic names or events emitted by external components, declare `events [:increment]` in the page module.
-- Implement `increment(state)` or `add_todo(params, state)`. Return a map containing only changed keys. Nex merges the patch into page state and LiveView updates the rendered HTML. Event names never create HTTP routes. Validate event parameters and authorize each operation.
+- Implement `increment(state)` or `add_todo(params, state)`. Return a map containing only changed keys. LiveView owns `:__changed__` and Nex raises `ArgumentError` if a patch includes that key. Nex merges the patch into page state and LiveView updates the rendered HTML. Event names never create HTTP routes. Validate event parameters and authorize each operation.
 - Native `mount/3`, `render/1` and `handle_event/3` callbacks are supported. Defining `handle_event/3` takes over all event dispatch for that page. Router-dependent LiveView callbacks such as `handle_params/3` and navigation via `push_patch/2` are unavailable. Use links or HTTP redirects.
 
 Use `Nex` for native SSR, static generation, incremental static regeneration (ISR), components and APIs. Only plain SSR pages expose native HTTP form handlers.
@@ -100,7 +100,9 @@ To keep the name `request`, write `def create(%Nex.Req{} = request)`. An alias s
 
 The checker considers all clauses together. Page actions must cover POST, PUT, PATCH and DELETE with registered signatures. A page's `mount/1` must accept GET and HEAD. API `get/1` must also cover HEAD unless the API defines `head/1`. Use an assigns map for `render/1`.
 
-Static checks recognize literal methods, common type guards and explicit aliases. The signature analysis does not execute application code or expand user macros. If a guard cannot be verified and no compatible fallback covers the same method, `mix nex.check` and `mix nex.build` emit an `unverified_guard` warning. The route remains available. Unknown guards and request-dependent patterns can still fail at runtime. Exercise those branches with `Nex.Test` and representative requests.
+Static checks recognize literal methods, common type guards and explicit aliases. The signature analysis does not execute application code or expand user macros. If a guard or request pattern cannot be verified and no compatible fallback covers the same method, `mix nex.check` and `mix nex.build` emit an `unverified_guard` warning. The route remains available. Exercise those branches with `Nex.Test` and representative requests.
+
+When no clause accepts the original `Nex.Req`, dynamic SSR `mount/1` and Page Actions return HTTP 400 with HTML. API method handlers return HTTP 400 with JSON. This requires a direct function-clause failure with the original argument and dispatcher visible in the stack. Failures inside a matched callback, including helper calls and recursion with changed arguments, remain server errors. Static generation and LiveView callbacks are outside this HTTP rule.
 
 Action paths are resolved from the effective request path — **never rewritten by client JS and never guessed from `Referer`**:
 
@@ -141,7 +143,7 @@ Store and Session use node-local ETS by default. For a single ETS owner, configu
 
 - `Nex.Store` uses `X-Nex-Page-Id` or the hidden `_nex_page_id` field in ordinary local POST forms. A full refresh creates a new page ID. The previous state entry remains until expiry or explicit cleanup. Keep `Nex.Store.update/3` callbacks pure because concurrent writes can cause retries.
 - `Nex.Session` — a signed cookie identifies server-side session state across navigations.
-- Flash messages survive redirects. Read them with `Nex.Flash.get/1` or `Nex.Flash.peek_all/0` during rendering. Nex takes a snapshot before rendering an SSR page GET. A successful HTTP 200 HTML response clears only the message versions present in that snapshot, even if unread. New or replaced messages survive, including concurrent writes. Static pages and prefetch requests leave messages intact. Use `Nex.Flash.pop_all/0` to atomically consume all live messages.
+- Flash messages survive redirects. Read them with `Nex.Flash.get/1` or `Nex.Flash.peek_all/0` during rendering. Nex takes a snapshot before rendering an SSR page GET. A successful HTTP 200 HTML response clears only the message versions present in that snapshot, even if unread. New or replaced messages survive, including concurrent writes. Overlapping GET requests can both display the same message if both take snapshots before either clears it. Static pages and prefetch requests leave messages intact. Use `Nex.Flash.pop_all/0` to atomically consume all live messages.
 - `Nex.Cookie` — HTTP cookies persisted to response headers.
 - `NexBase` — persistent SQL database (SQLite / PostgreSQL).
 

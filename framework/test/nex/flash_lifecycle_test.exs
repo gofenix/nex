@@ -17,6 +17,24 @@ defmodule Nex.FlashLifecycleTest do
     end
   end
 
+  defmodule Pages.Concurrent do
+    def mount(req) do
+      # Both GETs must have captured their snapshots before either reads.
+      send(Process.get(:observer), {:ready, self(), Nex.Session.session_id()})
+
+      receive do
+        :resume -> :ok
+      after
+        5000 -> raise "GET barrier timed out"
+      end
+
+      notice = if req.query["pop"], do: Nex.Flash.pop_all()[:notice], else: Nex.Flash.get(:notice)
+      %{notice: notice || "empty"}
+    end
+
+    def render(assigns), do: {:safe, ["<p>", assigns.notice, "</p>"]}
+  end
+
   defmodule Pages.Hop do
     def mount(_req), do: Nex.redirect("/")
   end
@@ -47,6 +65,7 @@ defmodule Nex.FlashLifecycleTest do
 
     for {file, module, handler} <- [
           {"pages/index.ex", Pages.Index, "save"},
+          {"pages/concurrent.ex", Pages.Concurrent, "mount"},
           {"pages/hop.ex", Pages.Hop, "mount"},
           {"pages/public.ex", Pages.Public, "render"},
           {"pages/silent.ex", Pages.Silent, "render"},
@@ -106,6 +125,46 @@ defmodule Nex.FlashLifecycleTest do
     saved = post("/save")
     assert get("/silent", from: saved).status == 200
     refute get("/", from: saved).resp_body =~ "saved"
+  end
+
+  test "overlapping GETs can both render a snapshot but only one can pop the message" do
+    observer = self()
+
+    for {path, expected} <- [
+          {"/concurrent", ["saved", "saved"]},
+          {"/concurrent?pop=yes", ["empty", "saved"]}
+        ] do
+      saved = post("/save")
+      assert saved.status in 300..399
+
+      tasks =
+        for _ <- 1..2 do
+          Task.async(fn ->
+            Process.put(:observer, observer)
+            get(path, from: saved)
+          end)
+        end
+
+      ids =
+        for %{pid: pid} <- tasks do
+          assert_receive {:ready, ^pid, id} when is_binary(id), 2000
+          id
+        end
+
+      assert [id, id] = ids
+      for task <- tasks, do: send(task.pid, :resume)
+
+      rendered =
+        for task <- tasks do
+          assert %{status: 200, resp_body: body} = Task.await(task)
+          [_, notice] = Regex.run(~r{<p>(saved|empty)</p>}, body)
+          notice
+        end
+
+      assert Enum.sort(rendered) == expected
+      assert %{status: 200, resp_body: body} = get("/", from: saved)
+      refute body =~ "saved"
+    end
   end
 
   test "a slow GET only consumes the versions it started with" do

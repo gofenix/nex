@@ -11,6 +11,26 @@ defmodule Nex.Handler do
     if conn.halted, do: conn, else: safely(conn, &dispatch/1)
   end
 
+  @doc false
+  def invoke(module, name, %Nex.Req{} = req) do
+    {:ok, apply(module, name, [req])}
+  catch
+    :error, :function_clause ->
+      if unmatched?(module, name, req, __STACKTRACE__),
+        do: :bad_request,
+        else: :erlang.raise(:error, :function_clause, __STACKTRACE__)
+  end
+
+  # Only the entry clause may reject the original request. A helper or recursive
+  # call with different arguments is an application failure, even in tail position.
+  defp unmatched?(module, name, req, [
+         {module, name, [req], _},
+         {__MODULE__, :invoke, 3, _} | _
+       ]),
+       do: true
+
+  defp unmatched?(_, _, _, _), do: false
+
   # Render errors using the connection that entered this phase, including rewrites.
   defp safely(conn, fun) do
     fun.(conn)

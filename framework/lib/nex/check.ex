@@ -368,7 +368,7 @@ defmodule Nex.Check do
         :unverified_guard,
         file,
         clause.line,
-        "Cannot verify the guard on #{clause.name}/1 for every request. Add a fallback clause or test the guarded requests.",
+        "Cannot verify the guard on #{clause.name}/1 or its argument pattern for every input. Add a fallback clause or validate required fields inside the function.",
         :warning
       )
     ]

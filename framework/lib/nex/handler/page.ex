@@ -139,14 +139,22 @@ defmodule Nex.Handler.Page do
   end
 
   defp render_http(conn, module, req, page_id, csrf_token) do
-    case call_mount(module, req) do
-      %Response{} = response ->
+    result =
+      if function_exported?(module, :mount, 1),
+        do: Nex.Handler.invoke(module, :mount, req),
+        else: {:ok, %{}}
+
+    case result do
+      :bad_request ->
+        Errors.send_error_page(conn, 400, "Bad Request", nil)
+
+      {:ok, %Response{} = response} ->
         Responder.send_response(conn, response, mode: :mount)
 
-      assigns when is_map(assigns) and not is_struct(assigns) ->
+      {:ok, assigns} when is_map(assigns) and not is_struct(assigns) ->
         render_page(conn, module, assigns, page_id, csrf_token)
 
-      other ->
+      {:ok, other} ->
         raise ArgumentError,
               "#{inspect(module)}.mount/1 must return an assigns map or %Nex.Response{}, " <>
                 "got: #{inspect(other)}"
@@ -206,7 +214,10 @@ defmodule Nex.Handler.Page do
 
     with {:ok, action_atom} <- Nex.Utils.safe_to_existing_atom(action),
          true <- function_exported?(module, action_atom, 1) do
-      action_response(conn, module, action, apply(module, action_atom, [req]))
+      case Nex.Handler.invoke(module, action_atom, req) do
+        {:ok, result} -> action_response(conn, module, action, result)
+        :bad_request -> Errors.send_error_page(conn, 400, "Bad Request", nil)
+      end
     else
       _ -> Errors.send_error_page(conn, 404, "Action Not Found: #{action}", nil)
     end

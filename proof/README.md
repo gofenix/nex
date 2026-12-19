@@ -29,11 +29,18 @@ The first negative control deliberately claims that `:head` is a page action. Th
 
 ## How to read results
 
-The positive suite contains 168 laws in 53 groups. Of these, 138 range over variables, 21 check fixed examples and 9 use `lynx_check` on finite scenarios. The script prints the law count for each successful positive run. Variables can range over just one field in an otherwise fixed input. A law with variables does not imply full coverage of the API. Lynx flags fixed examples, and Elixir can flag unused clauses and constant conditions when the route proofs call extracted code on a restricted input domain.
+The positive suite contains 190 laws in 58 groups. Of these, 159 range over variables, 22 check fixed examples and 9 use `lynx_check` on finite scenarios. The script prints the law count for each successful positive run. Variables can range over just one field in an otherwise fixed input. A law with variables does not imply full coverage of the API. Lynx flags fixed examples, and Elixir can flag unused clauses and constant conditions when the route proofs call extracted code on a restricted input domain.
 
 Each law proves its own `ensures` expression under its `requires` assumptions within Lynx's translation and runtime model. A fixed example only covers those inputs. A finite concurrency scenario only covers the participants, events and schedules specified in the law. A `cutoff` call must be unreachable in the proved case. Some modules lift private function clauses from the checkout at proof compile time. These laws check the extracted logic independently of its caller and surrounding effects. The suite assumes correct translation, runtime modeling and Lean kernel behavior. Keep running integration, release and real browser tests.
 
 The [classification laws](classification.exs) cover all eight listed reserved function names and classify every atom as protected exactly when it is one of `:post`, `:put`, `:patch`, `:delete`. They say nothing about string normalization, token validation or end-to-end routing.
+
+## Regression checks
+
+- [Request pattern and guard coverage](signature_audit.md) checks extracted binding and guard decisions for selected request shapes. [Callback clause attribution](request_audit.md) checks which stack patterns identify a rejected request. Neither establishes that every input reaches a specific HTTP response.
+- [LiveView patches](live_page.md) include generated mount and event callbacks that reject `:__changed__` before Phoenix applies the patch. A fixture with a component target and markup in textarea text ignores every event name. This covers that compiled page, not arbitrary templates.
+- [Rate limits](limits.md) check duration separation and admission under a two-caller race. [SSE framing](responses.md) includes two fixed preframed chunks. Tests cover the remaining line splitting and streaming behavior.
+- [Single-row queries](base.md) check the implicit two-row limit and selected explicit limits. [Result handling](composition.md) checks empty, single and two-row results independently of the database.
 
 ## Source inventory
 

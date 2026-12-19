@@ -21,15 +21,22 @@ defmodule NexBaseProofTest do
 
     law(single(old),
       ensures:
-        NexBase.single(%Query{single: false, limit: old}).single === true and
-          NexBase.single(%Query{single: false, limit: old}).limit === 1,
+        NexBase.single(%Query{single: old, limit: nil}).single === true and
+          NexBase.single(%Query{single: old, limit: nil}).limit === 2,
       proof: ~LEAN"rfl"
     )
 
     law(maybe_single(old),
       ensures:
-        NexBase.maybe_single(%Query{maybe_single: false, limit: old}).maybe_single === true and
-          NexBase.maybe_single(%Query{maybe_single: false, limit: old}).limit === 1,
+        NexBase.maybe_single(%Query{maybe_single: old, limit: nil}).maybe_single === true and
+          NexBase.maybe_single(%Query{maybe_single: old, limit: nil}).limit === 2,
+      proof: ~LEAN"rfl"
+    )
+
+    law(explicit_page(offset),
+      ensures:
+        NexBase.single(%Query{limit: 1, offset: offset}).limit === 1 and
+          NexBase.maybe_single(%Query{limit: 0, offset: offset}).limit === 0,
       proof: ~LEAN"rfl"
     )
 

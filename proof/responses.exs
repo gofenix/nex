@@ -232,7 +232,7 @@ defmodule NexWireProofTest do
   for {file, names} <- [
         {"lifecycle", [:final_page?]},
         {"responder", [:encode, :normalize_headers, :normalize_header, :status_message]},
-        {"stream", [:format_sse_chunk, :encode_sse_data]}
+        {"stream", [:format_sse_chunk, :encode_sse_data, :frame_data]}
       ] do
     {:defmodule, _, [_, [do: {:__block__, _, body}]]} =
       Path.expand("../framework/lib/nex/handler/#{file}.ex", __DIR__)
@@ -303,7 +303,9 @@ defmodule NexWireProofTest do
   laws "SSE" do
     cutoff(&Jason.encode!/1)
     cutoff(&String.split/2)
-    cutoff(&Enum.map_join/3)
+    cutoff(&Enum.join/2)
+    cutoff(&String.contains?/2)
+    cutoff(&ArgumentError.exception/1)
     cutoff(&String.Chars.to_string/1)
 
     law(sse_binary(data),
@@ -314,6 +316,15 @@ defmodule NexWireProofTest do
       rename_i bits tail valid
       cases tail <;> simp_all
       exact Erlang.erlang.«=:=/2_self» _
+      """
+    )
+
+    law(preframed(),
+      ensures:
+        format_sse_chunk("data: a\n\n") === "data: a\n\n" and
+          format_sse_chunk("event: x\ndata: b\n\n") === "event: x\ndata: b\n\n",
+      proof: ~LEAN"""
+      set_option maxRecDepth 8192 in rfl
       """
     )
 

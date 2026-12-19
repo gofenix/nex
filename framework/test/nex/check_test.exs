@@ -548,6 +548,91 @@ defmodule Nex.CheckTest do
     assert output =~ "fallback clause"
   end
 
+  test "partial request patterns require a fallback for complete coverage", %{src: src} do
+    write(src, "pages/index.ex", ~S'''
+    defmodule Demo.Pages.Index do
+      def render(_), do: "Page"
+      def save(%Nex.Req{body: %{"name" => _}}), do: Nex.text("accepted")
+      def edit(%Nex.Req{query: %{"item" => %{"name" => _}}}), do: Nex.empty()
+      def export(%Nex.Req{path: "/only"}), do: Nex.empty()
+      def upload(%Nex.Req{path: <<"/files/", _::binary>>}), do: Nex.empty()
+      def same(%Nex.Req{query: x, cookies: x}), do: Nex.empty()
+      def signed(%Nex.Req{headers: %{"x-id" => _}}), do: Nex.empty()
+      def plain(%Nex.Req{body: _, query: %{}, headers: _, cookies: _, path: _}), do: Nex.empty()
+      def fallback(%Nex.Req{body: %{"name" => _}}), do: Nex.empty()
+      def fallback(_), do: Nex.empty()
+    end
+    ''')
+
+    write(src, "api/items.ex", ~S'''
+    defmodule Demo.Api.Items do
+      def post(%Nex.Req{body: %{}}), do: Nex.empty()
+      def put(%Nex.Req{query: %{"id" => _}}), do: Nex.empty()
+      def put(_), do: Nex.empty()
+    end
+    ''')
+
+    assert %{ok: true, issues: issues, routes: routes} = check(src)
+    assert [%{actions: actions}] = routes.pages
+    assert "save" in actions
+    assert [%{methods: ["POST", "PUT"]}] = routes.api
+    assert Enum.map(issues, & &1.line) == [2, 3, 4, 5, 6, 7, 8]
+    assert Enum.all?(issues, &(&1.code == :unverified_guard and &1.severity == :warning))
+
+    assert Enum.any?(
+             issues,
+             &(&1.message =~ "save/1" and &1.message =~ "pattern" and
+                 &1.message =~ "fallback clause")
+           )
+  end
+
+  test "short circuit guards distinguish failure from false", %{src: src} do
+    write(src, "api/items.ex", ~S'''
+    defmodule Demo.Api.Items do
+      def post(req) when req.missing != nil, do: Nex.empty()
+      def put(req) when not (req.missing == 1), do: Nex.empty()
+      def patch(req) when req.missing == 1 or true, do: Nex.empty()
+      def delete(req) when true or req.missing == 1, do: Nex.empty()
+      def head(req) when req.body.foo == 1 or true, do: Nex.empty()
+      def get(req) when req.missing == 1 when true, do: Nex.empty()
+    end
+    ''')
+
+    assert %{ok: false, issues: issues, routes: routes} = check(src)
+    assert [%{methods: ["DELETE", "GET", "HEAD"]}] = routes.api
+
+    assert Enum.map(issues, &{&1.line, &1.code}) ==
+             [
+               {2, :invalid_api_arity},
+               {3, :invalid_api_arity},
+               {4, :invalid_api_arity},
+               {6, :unverified_guard}
+             ]
+  end
+
+  test "accepts request map patterns and the struct tag without exposing helpers", %{src: src} do
+    write(src, "pages/index.ex", """
+    defmodule Demo.Pages.Index do
+      def render(_), do: "Page"
+      def mount(%{}), do: %{}
+      def save(req) when req.__struct__ == Nex.Req, do: Nex.empty()
+      def helper(value), do: value
+    end
+    """)
+
+    write(src, "api/items.ex", """
+    defmodule Demo.Api.Items do
+      def get(%{method: "GET"}), do: Nex.empty()
+      def get(%{method: "HEAD"}), do: Nex.empty()
+      def post(%{body: _, query: %{}}), do: Nex.empty()
+    end
+    """)
+
+    assert %{ok: true, issues: [], routes: routes} = check(src)
+    assert [%{methods: ["GET", "POST"]}] = routes.api
+    assert [%{actions: ["save"]}] = routes.pages
+  end
+
   defp check(src),
     do: Nex.Check.run(src_path: src, app_module: Demo)
 

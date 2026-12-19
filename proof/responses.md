@@ -12,7 +12,9 @@ Run `scripts/prove.sh proof/responses.exs`. The precise domains and assumptions 
 
 ## Private clauses
 
-Selected private clauses are compiled as public functions inside the proof module. Their bodies come directly from the checked-out source. Flash eligibility rejects a POST with arbitrary status and a GET redirect with arbitrary response headers. Encoding checks nil HTML, false text, the 404 message, empty headers and passthrough of any pre-encoded JSON binary. SSE checks binary data encoding and raw binary passthrough.
+Selected private clauses are compiled as public functions inside the proof module. Their bodies come directly from the checked-out source. Flash eligibility rejects a POST with arbitrary status and a GET redirect with arbitrary response headers. Encoding checks nil HTML, false text, the 404 message, empty headers and passthrough of any pre-encoded JSON binary. SSE checks binary data encoding and raw binary passthrough for every binary. Two concrete frames check the legacy data and event prefix passthrough clauses. These examples do not establish passthrough for arbitrary suffixes.
+
+The SSE laws leave splitting, joining, name validation and exception construction opaque. The stream tests check actual response bytes for mixed line endings, empty and trailing lines, and rejection of multiline event names.
 
 ## Limits
 

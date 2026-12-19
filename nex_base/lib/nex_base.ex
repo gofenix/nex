@@ -261,11 +261,12 @@ defmodule NexBase do
   end
 
   for {flag, doc} <- [
-        single: "Unwrap a single row and report missing rows as an error.",
-        maybe_single: "Unwrap a single row, or return nil when no rows match."
+        single: "Require exactly one row within the requested page.",
+        maybe_single: "Require at most one row within the requested page, returning nil for none."
       ] do
     @doc doc
-    def unquote(flag)(%Query{} = query), do: %{query | unquote(flag) => true, limit: 1}
+    def unquote(flag)(%Query{} = query),
+      do: %{query | unquote(flag) => true, limit: query.limit || 2}
   end
 
   @doc "Select an inclusive range of rows."
@@ -302,7 +303,7 @@ defmodule NexBase do
   @doc "Set the schema on a query or return a schema-bound table builder."
   def schema(%Query{} = q, name) when is_binary(name), do: %{q | schema: name}
   def schema(%Conn{} = conn, name) when is_binary(name), do: &schema(from(conn, &1), name)
-  @doc "Limit how many rows a mutation can affect."
+  @doc "Limit how many rows an UPDATE or DELETE can affect."
   def max_affected(%Query{} = q, n) when is_integer(n) and n >= 0, do: %{q | max_affected: n}
 
   @doc "Execute raw SQL and return rows as maps with string keys."
@@ -398,7 +399,7 @@ defmodule NexBase do
   end
 
   @doc "Execute a query and raise on error."
-  def run!(%Query{} = query), do: query |> run() |> unwrap_result()
+  def run!(%Query{} = query), do: run(%{query | throw_on_error: false}) |> unwrap_result()
 
   defp unwrap_result({:ok, result}), do: result
   defp unwrap_result({:ok, result, count}), do: {result, count}
@@ -413,13 +414,20 @@ defmodule NexBase do
     q = if q.type in [:insert, :update, :delete, :upsert], do: %{q | type: :select}, else: q
     expectation = if mode == :exactly, do: "exactly", else: "at most"
 
-    case run(%{q | limit: 2}) do
+    q = %{
+      q
+      | limit: min(q.limit || 2, 2),
+        count: nil,
+        single: false,
+        maybe_single: false,
+        throw_on_error: false
+    }
+
+    case run(q) do
       {:ok, [row]} -> row
       {:ok, []} when mode == :at_most -> nil
       {:ok, []} -> raise "Expected exactly one row, got none"
-      {:ok, [_, _]} -> raise "Expected #{expectation} one row, got more"
-      {:ok, [_, _ | _]} when mode == :at_most -> raise "Expected at most one row, got more"
-      {:ok, _, _} -> fetch_one(%{q | type: :select, count: nil}, mode)
+      {:ok, [_, _ | _]} -> raise "Expected #{expectation} one row, got more"
       {:error, _} = err -> unwrap_result(err)
     end
   end
@@ -428,7 +436,7 @@ defmodule NexBase do
   def stream(%Query{} = q, _opts \\ []) do
     resolve_repo(q.conn || default_conn())
 
-    case run(%{q | type: :select}) do
+    case run(%{q | type: :select, throw_on_error: false}) do
       {:ok, rows, _} -> rows
       result -> unwrap_result(result)
     end
@@ -491,7 +499,7 @@ defmodule NexBase do
     ecto = apply_mutation_filters(q, adapter)
 
     cond do
-      q.returning and adapter == :sqlite -> sqlite_mutation(repo, q)
+      adapter == :sqlite and (q.returning or q.max_affected != nil) -> sqlite_mutation(repo, q)
       q.max_affected != nil and adapter == :postgres -> postgres_limited_mutation(repo, q)
       q.type == :update -> update_all(repo, ecto, q)
       q.type == :delete -> repo.delete_all(ecto, returning_opts(q))
@@ -554,8 +562,31 @@ defmodule NexBase do
   defp sqlite_mutation(repo, q) do
     {base, values} = mutation_sql(q, :sqlite)
     {where, params} = build_where(q, :sqlite)
-    sql = base <> where <> pagination_clause("LIMIT", q.max_affected)
-    sqlite_returning(repo, q, sql, values ++ params)
+
+    sql =
+      if q.max_affected do
+        # SQLite's optional UPDATE/DELETE LIMIT extension is not always compiled in.
+        table = quote_ident(q.table)
+        id = sqlite_rowid(repo, table)
+        "#{base} WHERE #{id} IN (SELECT #{id} FROM #{table}#{where} LIMIT #{q.max_affected})"
+      else
+        base <> where
+      end
+
+    if q.returning do
+      sqlite_returning(repo, q, sql, values ++ params)
+    else
+      returned_mutation(SQL.query!(repo, sql, values ++ params), false, [])
+    end
+  end
+
+  defp sqlite_rowid(repo, table) do
+    # A declared column can shadow a rowid alias and match more rows than the cap.
+    %{rows: rows} = SQL.query!(repo, "PRAGMA table_xinfo(#{table})", [])
+    columns = Enum.map(rows, &String.downcase(Enum.at(&1, 1)))
+
+    Enum.find(~w(rowid _rowid_ oid), &(&1 not in columns)) ||
+      raise ArgumentError, "No unshadowed SQLite rowid available for max_affected"
   end
 
   defp sqlite_returning(repo, q, sql, params) do
@@ -580,8 +611,11 @@ defmodule NexBase do
     {base, values} = mutation_sql(q, :postgres)
     {where, params} = build_where(q, :postgres, length(values) + 1)
     table = quote_ident(q.table)
-    # Postgres has no LIMIT on UPDATE/DELETE. Select the affected rows by ctid.
-    sql = "#{base} WHERE ctid IN (SELECT ctid FROM #{table}#{where} LIMIT #{q.max_affected})"
+    # A ctid is unique only within its physical table, including each partition.
+    sql =
+      "#{base} WHERE (tableoid, ctid) IN " <>
+        "(SELECT tableoid, ctid FROM #{table}#{where} LIMIT #{q.max_affected})"
+
     returning = if q.returning, do: " RETURNING " <> select_columns(q.select), else: ""
     result = SQL.query!(repo, sql <> returning, values ++ params)
     returned_mutation(result, q.returning, [])
@@ -603,7 +637,7 @@ defmodule NexBase do
     {"UPDATE #{quote_ident(table)} SET #{set}", values}
   end
 
-  defp returned_mutation(_result, false, _names), do: {0, nil}
+  defp returned_mutation(%{num_rows: count}, false, _names), do: {count, nil}
 
   defp returned_mutation(%{columns: cols, rows: rows}, true, names) do
     cols = Enum.map(if(cols == [], do: names, else: cols), &String.to_atom/1)
@@ -638,7 +672,7 @@ defmodule NexBase do
 
     table = if q.schema, do: join_idents([q.schema, q.table], "."), else: quote_ident(q.table)
     {where, params} = build_where(q, adapter)
-    tail = where <> build_order(q.order_by) <> select_page(q)
+    tail = where <> build_order(q.order_by) <> select_page(q, adapter)
     sql = "#{explain_prefix(q.explain_opts)}SELECT #{columns} FROM #{table}#{tail}"
 
     with {:ok, %{rows: rows, columns: cols}} <- SQL.query(repo, sql, params) do
@@ -646,9 +680,12 @@ defmodule NexBase do
     end
   end
 
-  defp select_page(%{head: true}), do: ""
+  defp select_page(%{head: true}, _adapter), do: ""
 
-  defp select_page(q),
+  defp select_page(%{limit: nil, offset: offset}, :sqlite) when is_integer(offset),
+    do: " LIMIT -1 OFFSET #{offset}"
+
+  defp select_page(q, _adapter),
     do: pagination_clause("LIMIT", q.limit) <> pagination_clause("OFFSET", q.offset)
 
   defp pagination_clause(name, value), do: if(value, do: " #{name} #{value}", else: "")
@@ -731,17 +768,15 @@ defmodule NexBase do
     case rows do
       [row] -> put_elem(result, 1, row)
       [] when not single -> put_elem(result, 1, nil)
-      [] -> cardinality_error("no")
-      [_ | _] when single -> cardinality_error("multiple")
-      [_, _ | _] -> cardinality_error("multiple")
+      [] -> cardinality_error("JSON object requested, no rows returned")
+      [_, _ | _] -> cardinality_error("JSON object requested, multiple rows returned")
       _ -> result
     end
   end
 
   defp handle_single(result, _q), do: result
 
-  defp cardinality_error(reason),
-    do: {:error, %RuntimeError{message: "JSON object requested, #{reason} rows returned"}}
+  defp cardinality_error(message), do: {:error, %RuntimeError{message: message}}
 
   defp attach_count(data, %{count: nil}, _source, _repo, _adapter), do: {:ok, data}
 
@@ -750,6 +785,10 @@ defmodule NexBase do
     total = read_count(SQL.query(repo, sql, params), q.count, length(data))
     {:ok, data, total}
   end
+
+  # SQLite has no PostgreSQL planner estimates. Count all matches before pagination.
+  defp count_sql(_, {table, where, params}, _, :sqlite),
+    do: {"SELECT COUNT(*) FROM #{table}#{where}", params}
 
   defp count_sql(:planned, _, table, adapter),
     do:
@@ -849,6 +888,8 @@ defmodule NexBase do
       :error -> filter_to_sql({:eq, col, val}, idx, adapter)
     end
   end
+
+  defp filter_to_sql({:in, _col, []}, idx, _adapter), do: {"1 = 0", [], idx}
 
   defp filter_to_sql({:in, col, values}, idx, adapter) do
     slots = Enum.map_join(0..(length(values) - 1), ", ", &placeholder(idx + &1, adapter))

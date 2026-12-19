@@ -11,6 +11,26 @@ defmodule Nex.RateLimitTest do
     :ok
   end
 
+  test "different durations isolate admission, expiry and reset at the same bucket index" do
+    # Both windows are well inside bucket 1.
+    now = System.system_time(:second)
+    short = div(now * 2, 3)
+    long = div(now * 3, 4)
+
+    for window <- [short, long] do
+      opts = [window: window, max: 1, key_prefix: :shared]
+      assert RateLimit.check(:client, opts) == :ok
+      assert RateLimit.check(:client, opts) == {:error, :rate_limited}
+    end
+
+    assert Enum.sort(for {_, 2, expiry} <- :ets.tab2list(:nex_rate_limit), do: expiry) ==
+             [2 * short, 2 * long]
+
+    assert :ok = RateLimit.reset(:client, window: short, key_prefix: :shared)
+    assert RateLimit.count(:client, window: short, key_prefix: :shared) == 0
+    assert RateLimit.count(:client, window: long, key_prefix: :shared) == 2
+  end
+
   test "concurrent first calls share a counter that outlives the callers" do
     {:ok, peer, _} = :peer.start_link(%{connection: :standard_io, args: [~c"+S", ~c"2"]})
 

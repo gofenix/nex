@@ -123,6 +123,9 @@ defmodule Nex.Handler.Errors do
       do: "",
       else: section(title, stack |> Enum.take(15) |> Enum.map_join(&stack_frame/1))
   end
+  defp stack_frame({mod, fun, args, info}) when is_list(args),
+    do: stack_frame({mod, fun, length(args), info})
+
   defp stack_frame({mod, fun, arity, info}) do
     file = Keyword.get(info, :file, "unknown")
     line = Keyword.get(info, :line, 0)

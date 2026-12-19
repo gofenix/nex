@@ -3,6 +3,70 @@ defmodule NexCompositionProofTest do
   use Lynx.Case
   alias NexBase.{Conn, Query, Repo}
 
+  {:defmodule, _, [_, [do: {:__block__, _, body}]]} =
+    Path.expand("../nex_base/lib/nex_base.ex", __DIR__)
+    |> File.read!()
+    |> Code.string_to_quoted!()
+
+  for {:defp, _, [head, _]} = form <- body do
+    call =
+      case head do
+        {:when, _, [call | _]} -> call
+        call -> call
+      end
+
+    if elem(call, 0) in [:handle_single, :cardinality_error],
+      do: Code.eval_quoted(form, [], __ENV__)
+  end
+
+  laws "single row results", options: [maxHeartbeats: 2_000_000] do
+    law(required_empty(total),
+      ensures: elem(handle_single({:ok, [], total}, NexBase.single(%Query{})), 0) === :error,
+      proof: ~LEAN"rfl"
+    )
+
+    law(optional_empty(total),
+      ensures:
+        handle_single({:ok, [], total}, NexBase.maybe_single(%Query{})) === {:ok, nil, total},
+      proof: ~LEAN"""
+      let expected := Lynx.Term.tuple #[.atom "ok", .atom "nil", total]
+      change Erlang.erlang.«=:=/2» expected expected = _
+      simp
+      """
+    )
+
+    law(required_one(row),
+      ensures: handle_single({:ok, [row]}, NexBase.single(%Query{})) === {:ok, row},
+      proof: ~LEAN"""
+      let expected := Lynx.Term.tuple #[.atom "ok", row]
+      change Erlang.erlang.«=:=/2» expected expected = _
+      simp
+      """
+    )
+
+    law(optional_one(row),
+      ensures: handle_single({:ok, [row], 3}, NexBase.maybe_single(%Query{})) === {:ok, row, 3},
+      proof: ~LEAN"""
+      let expected := Lynx.Term.tuple #[.atom "ok", row, .integer 3]
+      change Erlang.erlang.«=:=/2» expected expected = _
+      simp
+      """
+    )
+
+    law(required_many(first, second),
+      ensures:
+        elem(handle_single({:ok, [first, second]}, NexBase.single(%Query{})), 0) === :error,
+      proof: ~LEAN"rfl"
+    )
+
+    law(optional_many(first, second),
+      ensures:
+        elem(handle_single({:ok, [first, second], 2}, NexBase.maybe_single(%Query{})), 0) ===
+          :error,
+      proof: ~LEAN"rfl"
+    )
+  end
+
   laws "predicate composition", options: [maxHeartbeats: 4_000_000] do
     cutoff(&:erlang.binary_to_existing_atom/1)
     cutoff(&NexBase.default_conn/0)

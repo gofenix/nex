@@ -59,15 +59,25 @@ defmodule Nex.Handler.Stream do
   defp format_sse_chunk({:raw, data}) when is_binary(data), do: data
   defp format_sse_chunk("data: " <> _ = data), do: data
   defp format_sse_chunk("event: " <> _ = data), do: data
-  defp format_sse_chunk(data) when is_binary(data), do: "data: #{data}\n\n"
+  defp format_sse_chunk(data) when is_binary(data), do: frame_data(data)
 
   defp format_sse_chunk(%{event: event, data: data}) do
-    lines = data |> encode_sse_data() |> String.split("\n") |> Enum.map_join("\n", &"data: #{&1}")
-    "event: #{event}\n#{lines}\n\n"
+    name = to_string(event)
+
+    if String.contains?(name, ["\r", "\n"]) do
+      raise ArgumentError, "SSE event names cannot contain line breaks"
+    end
+
+    "event: " <> name <> "\n" <> frame_data(encode_sse_data(data))
   end
 
   defp format_sse_chunk(data) when is_map(data) or is_list(data),
     do: "data: #{Jason.encode!(data)}\n\n"
+
+  defp frame_data(data) do
+    lines = String.split(data, ["\r\n", "\r", "\n"])
+    "data: " <> Enum.join(lines, "\ndata: ") <> "\n\n"
+  end
 
   defp encode_sse_data(data) when is_binary(data), do: data
   defp encode_sse_data(data), do: Jason.encode!(data)

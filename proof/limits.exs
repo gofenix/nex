@@ -51,10 +51,10 @@ defmodule NexLimitProofTest do
 
   defp racing do
     table = :ets.new(:limits, [:set, :public])
-    id = {:default, :client, 0}
+    id = {:default, :client, 60, 0}
     parent = self()
-    spawn(fn -> send(parent, admit(table, id, 1, 60)) end)
-    current = admit(table, id, 1, 60)
+    spawn(fn -> send(parent, admit(table, id, 1)) end)
+    current = admit(table, id, 1)
 
     receive do
       other ->
@@ -67,14 +67,17 @@ defmodule NexLimitProofTest do
 
   defp separate do
     table = :ets.new(:limits, [:set])
-    id = {:default, :client, 0}
-    next = {:default, :client, 1}
+    id = {:default, :client, 60, 0}
+    longer = {:default, :client, 90, 0}
+    next = {:default, :client, 60, 1}
 
-    admit(table, id, 1, 60) === :ok and
-      admit(table, id, 1, 60) === {:error, :rate_limited} and
-      admit(table, next, 1, 60) === :ok and
-      admit(table, {:default, :other, 0}, 1, 60) === :ok and
-      admit(table, {:other, :client, 0}, 1, 60) === :ok and
+    admit(table, id, 1) === :ok and
+      admit(table, id, 1) === {:error, :rate_limited} and
+      admit(table, next, 1) === :ok and
+      admit(table, {:default, :other, 60, 0}, 1) === :ok and
+      admit(table, {:other, :client, 60, 0}, 1) === :ok and
+      admit(table, longer, 1) === :ok and
+      :ets.lookup(table, longer) === [{longer, 1, 90}] and
       :ets.lookup(table, next) === [{next, 1, 120}] and
       :ets.lookup(table, id) === [{id, 2, 60}]
   end

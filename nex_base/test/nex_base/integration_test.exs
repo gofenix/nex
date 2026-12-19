@@ -927,6 +927,65 @@ defmodule NexBase.IntegrationTest do
       {:ok, conn: conn}
     end
 
+    for flag <- [:single, :maybe_single], counted <- [false, true] do
+      test "#{flag} rejects duplicate matches with count=#{counted}", %{conn: conn} do
+        NexBase.query!(conn, "INSERT INTO sgl VALUES (1,'x'),(2,'x'),(3,'y')", [])
+        q = conn |> NexBase.from("sgl") |> NexBase.eq(:name, "x") |> NexBase.order(:id, :asc)
+        assert {:ok, [_, _]} = NexBase.run(q)
+        q = if unquote(counted), do: NexBase.count(q), else: q
+
+        assert {:error, %RuntimeError{message: message}} =
+                 q |> NexBase.unquote(flag)() |> NexBase.run()
+
+        assert message =~ "multiple rows returned"
+      end
+    end
+
+    test "explicit pages scope cardinality and preserve totals", %{conn: conn} do
+      NexBase.query!(conn, "INSERT INTO sgl VALUES (1,'a'),(2,'b'),(3,'c')", [])
+      q = conn |> NexBase.from("sgl") |> NexBase.order(:id)
+      assert {:ok, [%{"id" => 2}, %{"id" => 3}]} = q |> NexBase.offset(1) |> NexBase.run()
+
+      for mode <- [:exact, :planned, :estimated] do
+        counted = NexBase.count(q, mode)
+
+        assert {:ok, %{"id" => 2}, 3} =
+                 counted |> NexBase.range(1, 1) |> NexBase.single() |> NexBase.run()
+
+        assert {:ok, nil, 3} =
+                 counted |> NexBase.limit(0) |> NexBase.maybe_single() |> NexBase.run()
+
+        assert {:error, _} = counted |> NexBase.offset(1) |> NexBase.single() |> NexBase.run()
+      end
+
+      assert %{"id" => 1} = q |> NexBase.limit(1) |> NexBase.one!()
+      assert nil == q |> NexBase.limit(0) |> NexBase.maybe_one()
+
+      assert_raise RuntimeError, ~r/at most one/, fn ->
+        q |> NexBase.count() |> NexBase.maybe_one()
+      end
+
+      scoped = q |> NexBase.offset(2) |> NexBase.single() |> NexBase.throw_on_error()
+      assert %{"id" => 3} = NexBase.one!(scoped)
+      assert %{"id" => 3} = NexBase.run!(scoped)
+    end
+
+    test "empty membership consumes no SQL parameters", %{conn: conn} do
+      NexBase.query!(conn, "INSERT INTO sgl VALUES (1,'a'),(2,'b')", [])
+      q = NexBase.from(conn, "sgl")
+      assert {:ok, [], 0} = q |> NexBase.in_list(:id, []) |> NexBase.count() |> NexBase.run()
+
+      assert {:ok, %{"id" => 2}} =
+               q
+               |> NexBase.not_in_list(:id, [])
+               |> NexBase.eq(:name, "b")
+               |> NexBase.single()
+               |> NexBase.run()
+
+      assert {:error, %RuntimeError{}} =
+               q |> NexBase.single() |> NexBase.rollback() |> NexBase.run()
+    end
+
     test "single returns one row unwrapped", %{conn: conn} do
       NexBase.query!(conn, "INSERT INTO sgl (id, name) VALUES (1, 'one')", [])
       {:ok, row} = conn |> NexBase.from("sgl") |> NexBase.single() |> NexBase.run()
@@ -947,6 +1006,39 @@ defmodule NexBase.IntegrationTest do
 
     test "maybe_single with no rows returns {:ok, nil}", %{conn: conn} do
       {:ok, nil} = conn |> NexBase.from("sgl") |> NexBase.maybe_single() |> NexBase.run()
+    end
+  end
+
+  describe "max_affected/2 on SQLite" do
+    test "limited writes respect filters, counts, and rollback" do
+      conn = mem_conn()
+      NexBase.query!(conn, "CREATE TABLE sgl (id INTEGER PRIMARY KEY, name TEXT)", [])
+      NexBase.query!(conn, "ALTER TABLE sgl ADD COLUMN rowid INTEGER DEFAULT 1", [])
+      NexBase.query!(conn, "INSERT INTO sgl (id, name) VALUES (1,'a'),(2,'b'),(3,'b')", [])
+      q = NexBase.from(conn, "sgl")
+      limited = q |> NexBase.eq(:name, "b") |> NexBase.max_affected(1) |> NexBase.count()
+      update = NexBase.update(limited, %{name: "c"})
+      assert {:ok, %{count: 1}, 1} = update |> NexBase.rollback() |> NexBase.run()
+      assert {:ok, [_, _], 2} = NexBase.run(limited)
+
+      assert {:ok, %{count: 1, data: [%{name: "b"}]}, 1} =
+               limited
+               |> NexBase.delete()
+               |> NexBase.select([:name])
+               |> NexBase.rollback()
+               |> NexBase.run()
+
+      assert {:ok, %{count: 1}, 1} = NexBase.run(update)
+      assert {:ok, [%{"name" => "c"}]} = q |> NexBase.eq(:name, "c") |> NexBase.run()
+
+      assert {:ok, %{count: 0}} =
+               q |> NexBase.delete() |> NexBase.max_affected(0) |> NexBase.run()
+
+      assert {:ok, %{count: 1, data: [%{name: "b"}]}, 1} =
+               limited |> NexBase.delete() |> NexBase.select([:name]) |> NexBase.run()
+
+      assert {:ok, [%{"name" => "a"}, %{"name" => "c"}]} =
+               q |> NexBase.order(:id) |> NexBase.run()
     end
   end
 
@@ -2088,6 +2180,29 @@ defmodule NexBase.IntegrationTest do
 
       assert is_list(rows)
       assert length(rows) == 2
+    end
+
+    for counted <- [false, true] do
+      test "stream/2 unwraps throw_on_error once with count=#{counted}" do
+        conn = mem_conn()
+        NexBase.query!(conn, "CREATE TABLE stream_rows (id INTEGER PRIMARY KEY)", [])
+        NexBase.query!(conn, "INSERT INTO stream_rows VALUES (1), (2)", [])
+
+        query =
+          conn |> NexBase.from("stream_rows") |> NexBase.order(:id) |> NexBase.throw_on_error()
+
+        query = if unquote(counted), do: NexBase.count(query, :exact), else: query
+        assert NexBase.stream(query) == [%{"id" => 1}, %{"id" => 2}]
+      end
+    end
+
+    test "stream/2 with throw_on_error preserves query errors" do
+      assert_raise RuntimeError, ~r/Query failed.*missing_stream_table/s, fn ->
+        mem_conn()
+        |> NexBase.from("missing_stream_table")
+        |> NexBase.throw_on_error()
+        |> NexBase.stream()
+      end
     end
 
     test "stream/2 raises on error" do

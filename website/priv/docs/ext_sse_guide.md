@@ -46,6 +46,19 @@ The `send` function supports multiple data formats:
 *   **JSON Object**: `send.(%{id: 1, status: "ok"})` -> `data: {"id":1,"status":"ok"}\n\n`
 *   **Custom Events**: `send.(%{event: "my_event", data: "payload"})` -> `event: my_event\ndata: payload\n\n`
 
+Plain text and named event data accept LF, CRLF, and CR. Nex writes one
+`data:` field per line, including empty and trailing lines. For example,
+`send.("a\r\n\r\nb\n")` writes `data: a\ndata: \ndata: b\ndata: \n\n`.
+The browser receives one event with `e.data` equal to `"a\n\nb\n"`.
+An event name containing CR or LF raises `ArgumentError` before the event
+is written. An uncaught error is logged and ends the stream.
+
+Use `send.({:raw, bytes})` for already framed bytes. For compatibility,
+top-level strings starting with exactly `"data: "` or `"event: "` (including
+the space) also pass through unchanged. Supply your own terminating blank
+line in these cases. To send arbitrary text literally, including either
+prefix, use `send.(%{event: "message", data: text})`.
+
 Use the native browser `EventSource` API on the client side:
 ```javascript
 var es = new EventSource('/api/chat_stream');

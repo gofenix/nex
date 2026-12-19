@@ -73,6 +73,20 @@ jobs:
       fail-fast: false
       matrix:
         project: [framework, nex_base, installer, website]
+    services:
+      postgres:
+        image: ${{ matrix.project == 'nex_base' && 'postgres:17' || '' }}
+        env:
+          POSTGRES_USER: nex_test
+          POSTGRES_PASSWORD: nex_test
+          POSTGRES_DB: nex_base_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U nex_test -d nex_base_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: ${{ matrix.project }}
@@ -95,7 +109,12 @@ jobs:
           sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           sudo apt-get "${sources[@]}" update
           sudo apt-get "${sources[@]}" install -y inotify-tools
-      - if: matrix.project != 'installer'
+      - if: matrix.project != 'installer' && matrix.project != 'nex_base'
+        run: mix test --warnings-as-errors
+      - name: Test NexBase with SQLite and PostgreSQL
+        if: matrix.project == 'nex_base'
+        env:
+          NEX_BASE_TEST_POSTGRES_URL: postgres://nex_test:nex_test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/nex_base_test
         run: mix test --warnings-as-errors
       - if: matrix.project == 'installer'
         run: |

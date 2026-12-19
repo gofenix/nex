@@ -8,8 +8,11 @@ variable ranges over Lynx terms unless a precondition restricts it.
 - **Connection and flags.** Adapter access and selection of the table
   `"items"` preserve the supplied adapter. The count, rollback, error, CSV and
   GeoJSON setters set the specified field regardless of its prior value.
-  Both single-row setters enable their own flag and overwrite any prior
-  limit with 1.
+  Both single-row setters enable their own flag and set an unbounded
+  query's limit to 2 so a second match is observable. For any offset,
+  `single/1` preserves an explicit limit of 1 and `maybe_single/1` preserves
+  a limit of 0. The [composition laws](composition.md) check the results
+  after rows have been fetched.
 - **Filters.** Twenty generated laws use a fixed list of expected operator
   tags. From an empty filter list, each builder produces exactly one triple
   with its tag and the original column and value. The laws do not constrain

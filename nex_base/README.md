@@ -82,6 +82,13 @@ Pass values separately. SQLite accepts `?` parameters and PostgreSQL accepts num
 | `offset(q, n)` | OFFSET | `\|> NexBase.offset(20)` |
 | `range(q, from, to)` | Inclusive row range | `\|> NexBase.range(0, 9)` |
 | `single(q)` | Require exactly one row and unwrap it | `\|> NexBase.single()` |
+| `maybe_single(q)` | Unwrap one row or return `nil` for an empty page | `\|> NexBase.maybe_single()` |
+
+Both helpers reject multiple rows. An unbounded SELECT fetches up to two
+rows to detect a second match. Explicit limits and ranges scope this check.
+For example, `order(:id) |> limit(1) |> single()` requests the first row.
+A counted result keeps the total before pagination, even on an empty page.
+SQLite uses an exact count for all count modes.
 
 ### Mutations
 
@@ -92,6 +99,9 @@ Pass values separately. SQLite accepts `?` parameters and PostgreSQL accepts num
 | `delete(q)` | Delete matching rows | `\|> NexBase.delete()` |
 | `upsert(q, data)` | Insert or replace | `\|> NexBase.upsert(%{id: 1, name: "Alice"})` |
 
+`max_affected(n)` caps UPDATE and DELETE at `n` matching rows, including
+when returning rows. SQLite requires an accessible rowid for this cap.
+
 ### Execution
 
 | Function | Description |
@@ -101,5 +111,17 @@ Pass values separately. SQLite accepts `?` parameters and PostgreSQL accepts num
 | `query(sql, params)` | Raw SQL, returns a tagged driver result |
 | `query!(sql, params)` | Raw SQL, raises on error |
 | `rpc(func, params)` | Call a stored procedure (PostgreSQL only) |
+
+## Testing
+
+Run `mix test --warnings-as-errors` from `nex_base/`. To include the
+PostgreSQL partition tests, set `NEX_BASE_TEST_POSTGRES_URL` to an isolated,
+disposable local database. The tests create temporary partitioned tables
+and exercise UPDATE and DELETE limits. CI uses a fresh PostgreSQL 17 service.
+
+```sh
+NEX_BASE_TEST_POSTGRES_URL=postgres://nex_test:nex_test@127.0.0.1:5432/nex_base_test \
+  mix test --warnings-as-errors
+```
 
 [Source](https://github.com/gofenix/nex/tree/main/nex_base) · [MIT license](https://github.com/gofenix/nex/blob/main/nex_base/LICENSE)

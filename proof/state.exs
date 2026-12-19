@@ -141,8 +141,10 @@ defmodule NexStateProofTest do
   laws "fixed window counterexample" do
     law(boundary(prefix, key),
       ensures:
-        bucket_at(prefix, key, 60, 59) === {prefix, key, 0} and
-          bucket_at(prefix, key, 60, 60) === {prefix, key, 1},
+        bucket_at(prefix, key, 60, 59) === {prefix, key, 60, 0} and
+          bucket_at(prefix, key, 60, 60) === {prefix, key, 60, 1} and
+          bucket_at(prefix, key, 61, 120) === {prefix, key, 61, 1} and
+          bucket_at(prefix, key, 90, 120) === {prefix, key, 90, 1},
       proof: ~LEAN"simp [«boundary:ensures/2», «bucket_at/4»]"
     )
   end

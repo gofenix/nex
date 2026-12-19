@@ -38,7 +38,10 @@ defmodule Nex.Handler.Api do
       req =
         if is_map(req.body), do: %{req | body: Map.delete(req.body, "_nex_page_id")}, else: req
 
-      send_api_response(conn, apply(module, method, [req]))
+      case Nex.Handler.invoke(module, method, req) do
+        {:ok, result} -> send_api_response(conn, result)
+        :bad_request -> Errors.send_json_error(conn, 400, "Bad Request")
+      end
     else
       allowed =
         Enum.filter(Nex.RouteDiscovery.api_methods(), fn verb ->

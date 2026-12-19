@@ -12,10 +12,10 @@ defmodule Nex.RateLimit do
     {max, window, prefix} = options(opts, "default")
     ensure_table()
     if :erlang.phash2({key, System.system_time(:millisecond)}) < 100, do: cleanup_expired()
-    admit(bucket_key(prefix, key, window), max, window)
+    admit(bucket_key(prefix, key, window), max)
   end
 
-  defp admit({_, _, bucket} = id, max, window) do
+  defp admit({_, _, window, bucket} = id, max) do
     count = :ets.update_counter(@table, id, {2, 1}, {id, 0, (bucket + 1) * window})
     if count <= max, do: :ok, else: {:error, :rate_limited}
   end
@@ -40,7 +40,7 @@ defmodule Nex.RateLimit do
   end
 
   defp bucket_key(prefix, key, window),
-    do: {prefix, key, div(System.system_time(:second), window)}
+    do: {prefix, key, window, div(System.system_time(:second), window)}
 
   @doc false
   def ensure_table do
@@ -78,7 +78,7 @@ defmodule Nex.RateLimit do
 
   defp cleanup_expired do
     :ets.select_delete(@table, [
-      {{:_, :_, :"$1"}, [{:<, :"$1", System.system_time(:second)}], [true]}
+      {{:_, :_, :"$1"}, [{:"=<", :"$1", System.system_time(:second)}], [true]}
     ])
   end
 end
