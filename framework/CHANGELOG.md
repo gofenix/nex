@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 These changes are available in source only. Hex packages at version 0.5.1 do not include them.
 
+- Added an opt-in Lynx proof suite for selected Nex properties, verified with Lean.
+
 ### Breaking changes
 
 - Replace HTMX interactions with Phoenix LiveView. Use `Nex.Page` for interactive pages, native `phx-*` events, and handlers returning state patches. Remove HTMX helpers and migrate HTTP endpoints to `src/api/` where needed.
