@@ -1,0 +1,11 @@
+# Additional routing laws
+
+Run `scripts/prove.sh proof/routing_extra.exs`. The [laws](routing_extra.exs) compile the listed AST fragments from the checkout. The extractor and its choice of inputs are outside the kernel.
+
+- **Lookup.** The final static-map decision in `lookup/2`, `resolve_dynamic/2`, `match_pattern/3` and the already-resolved arm of `resolved_route/2` operate on precompiled targets. A static `/users/new` wins over `/users/[id]`. An ordered dynamic route wins over a later catch-all. Disjoint `/users/[id]` and `/posts/[id]` entries give the same user target in either order, for arbitrary IDs and handler lists. The four-segment user/post route captures both IDs. Trailing segments prevent an exact two-segment match.
+- **Order.** For arbitrary segment payloads, two-segment priority keys with a static first segment order their second segments as static, dynamic, catch-all, optional catch-all. Even the last of those outranks a dynamic first segment with a static second segment.
+- **Middleware.** The complete private `run_plugs/2` loop runs three configured instances of a recording plug. For any three payloads, only the first two are recorded in execution order because the second halts the connection. This uses a minimal connection map, skips plug initialization and does not model arbitrary plug effects.
+- **Request fields.** The query, body, cookies and private field expressions from `from_plug_conn/2` are evaluated together as a tuple after query and cookie parsing, with the original merge and body clauses. For a POST with an empty header list and the same key in path, query, body and cookies, the binary path value wins in query. Body, cookies and private state keep their own values.
+- **Actions.** The LiveView inventory entry for the users path admits no action through the runtime membership check, for any file, module and action. Signature checks cover request markers, two non-markers and struct syntax for arbitrary metadata and fields. For all atoms, the page write guard agrees with the CSRF method classifier.
+
+These laws assume preselected route shapes, initialized middleware and parsed inputs. They do not cover filesystem order in general, unresolved modules, guard analysis, token validation, plug parsing or actual network dispatch.

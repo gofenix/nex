@@ -3,17 +3,17 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 root=$PWD
-revision=9d9f37cc8c5bfaab0f25f0f7ab0c9ad8d10ae5cc
+revision=8a6d4abe610d45d74377de4e0768b4ecc6bef30f
 lynx=${LYNX_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nex/lynx-$revision}
 
 negative=false
 case "${1:-}" in
-  --negative) negative=true; set -- proof/negative/head.exs proof/negative/refresh.exs ;;
+  --negative) negative=true; set -- proof/negative/head.exs proof/negative/refresh.exs proof/negative/limit.exs ;;
   "") set -- proof/*.exs ;;
 esac
 
 if [[ ! -e "$lynx" && -z "${LYNX_DIR:-}" ]]; then
-  git clone https://github.com/josevalim/lynx.git "$lynx"
+  git clone https://github.com/gofenix/lynx.git "$lynx"
   git -C "$lynx" checkout --detach "$revision"
 fi
 if [[ "$(git -C "$lynx" rev-parse HEAD)" != "$revision" ]] || ! git -C "$lynx" diff --quiet HEAD; then
@@ -46,20 +46,28 @@ verify() {
 ' -- "$@"
 }
 
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
 if "$negative"; then
-  log=$(mktemp)
-  trap 'rm -f "$log"' EXIT
   result=0
   verify "$@" 2>&1 | tee "$log" || result=$?
   if [[ $result != 2 ]] || ! grep -Fq 'proof for law head_is_action() failed' "$log" ||
      ! grep -Fq 'is not definitionally equal to the right-hand side' "$log" ||
      ! grep -Fq 'proof for law concurrent_refresh() failed' "$log" ||
-     ! grep -Fq 'Found a schedule where the program returns false:' "$log" ||
-     ! grep -Fq 'Result: 0/2 passed' "$log"; then
-    echo 'Expected the false head law and the concurrent refresh mutation to fail' >&2
+     ! grep -Fq 'proof for law over_admit() failed' "$log" ||
+     [[ $(grep -Fc 'Found a schedule where the program returns false:' "$log") != 2 ]] ||
+     ! grep -Fq 'Result: 0/3 passed' "$log"; then
+    echo 'Expected the false head law and both concurrency mutations to fail' >&2
     exit 1
   fi
-  echo 'Negative controls passed. Both failures matched the expected diagnostics.'
+  echo 'Negative controls passed. All three failures matched the expected diagnostics.'
 else
-  verify "$@"
+  verify "$@" 2>&1 | tee "$log"
+  # ExUnit counts groups. Lynx prints one timing line per checked theorem.
+  laws=$(grep -Ec '^(├─|└─) .+/[0-9]+ \([0-9]+ms\)$' "$log" || true)
+  if [[ ${laws:-0} -eq 0 ]] || ! grep -Eq '^Result: [1-9][0-9]* passed$' "$log"; then
+    echo 'Expected a nonempty suite of passing Lynx laws' >&2
+    exit 1
+  fi
+  echo "Verified $laws laws."
 fi

@@ -36,6 +36,36 @@ jobs:
         id: catalog
         run: elixir scripts/examples_catalog.exs matrix >> "$GITHUB_OUTPUT"
 
+  proofs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: "1.20.5"
+          otp-version: "29"
+      - name: Install Lean 4.36.0 via elan
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-unknown-linux-gnu.tar.gz |
+            tar -xz -C "$RUNNER_TEMP" elan-init
+          "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain leanprover/lean4:v4.36.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Fetch proof targets' dependencies
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
+          for project in framework nex_base installer; do
+            (cd "$project" && MIX_ENV="test" mix deps.get)
+          done
+      - name: Verify all laws
+        run: ./scripts/prove.sh
+      - name: Check negative controls
+        run: ./scripts/prove.sh --negative
+
   projects:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
