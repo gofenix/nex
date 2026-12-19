@@ -52,7 +52,9 @@ ws.onopen = () => ws.send("Hello world!");
 
 ## Rate Limiting (Nex.RateLimit)
 
-Nex includes an ETS-based rate limiter to protect your endpoints.
+Nex counts requests in fixed windows on each node. A 60-second window starts at each Unix minute boundary, so requests one second apart can use different quotas. Rejected attempts also increment the counter.
+
+A supervised ETS owner keeps counters alive after requests exit. Restarting the owner or the `:nex_core` application resets all quotas on that node. Use a separate service if you need a cluster-wide or rolling limit.
 
 ### Configuration
 

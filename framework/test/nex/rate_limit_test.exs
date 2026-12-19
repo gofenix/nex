@@ -11,6 +11,92 @@ defmodule Nex.RateLimitTest do
     :ok
   end
 
+  test "concurrent first calls share a counter that outlives the callers" do
+    {:ok, peer, _} = :peer.start_link(%{connection: :standard_io, args: [~c"+S", ~c"2"]})
+
+    try do
+      :ok = :peer.call(peer, :code, :add_paths, [:code.get_path()])
+      {:ok, _} = :peer.call(peer, Application, :ensure_all_started, [:elixir])
+      assert :undefined == :peer.call(peer, :ets, :whereis, [:nex_rate_limit])
+
+      {result, _} =
+        :peer.call(peer, Code, :eval_string, [
+          """
+          opts = [max: 5, window: 10_000_000_000]
+          tasks = for _ <- 1..32 do
+            Task.async(fn ->
+              receive do
+                :go -> Nex.RateLimit.check(:bucket, opts)
+              end
+            end)
+          end
+          Enum.each(tasks, &send(&1.pid, :go))
+          replies = Task.await_many(tasks)
+          {Enum.frequencies(replies), Nex.RateLimit.count(:bucket, opts)}
+          """
+        ])
+
+      assert result == {%{:ok => 5, {:error, :rate_limited} => 27}, 32}
+    after
+      :peer.stop(peer)
+    end
+  end
+
+  test "the supervised owner and the application both recreate an empty table" do
+    {:ok, peer, _} = :peer.start_link(%{connection: :standard_io, args: [~c"+S", ~c"2"]})
+
+    try do
+      :ok = :peer.call(peer, :code, :add_paths, [:code.get_path()])
+      {:ok, _} = :peer.call(peer, Application, :ensure_all_started, [:nex_core])
+      owner = :peer.call(peer, :ets, :info, [:nex_rate_limit, :owner])
+      assert is_pid(owner)
+      :ok = :peer.call(peer, Nex.RateLimit, :check, [:probe])
+
+      {true, _} =
+        :peer.call(peer, Code, :eval_string, [
+          """
+          owner = :ets.info(:nex_rate_limit, :owner)
+          ref = Process.monitor(owner)
+          Process.exit(owner, :kill)
+          receive do
+            {:DOWN, ^ref, :process, ^owner, :killed} -> true
+          end
+          """
+        ])
+
+      assert :peer.call(peer, Nex.RateLimit, :count, [:probe]) == 0
+      replacement = :peer.call(peer, :ets, :info, [:nex_rate_limit, :owner])
+      assert is_pid(replacement) and replacement != owner
+
+      :ok = :peer.call(peer, Nex.RateLimit, :check, [:probe])
+      :ok = :peer.call(peer, Application, :stop, [:nex_core])
+      assert :undefined == :peer.call(peer, :ets, :whereis, [:nex_rate_limit])
+      {:ok, _} = :peer.call(peer, Application, :ensure_all_started, [:nex_core])
+      assert :peer.call(peer, Nex.RateLimit, :count, [:probe]) == 0
+    after
+      :peer.stop(peer)
+    end
+  end
+
+  test "a killed request cannot release its quota" do
+    parent = self()
+    opts = [window: 10_000_000_000, max: 1]
+
+    {pid, ref} =
+      spawn_monitor(fn ->
+        send(parent, RateLimit.check(:short_lived, opts))
+        Process.sleep(:infinity)
+      end)
+
+    assert_receive :ok
+    owner = :ets.info(:nex_rate_limit, :owner)
+    refute owner == pid
+    Process.exit(pid, :kill)
+    assert_receive {:DOWN, ^ref, :process, ^pid, :killed}
+    assert Process.alive?(owner)
+    assert RateLimit.check(:short_lived, opts) == {:error, :rate_limited}
+  end
+
   describe "check/2" do
     test "allows requests within limit" do
       assert RateLimit.check("test-key", max: 10, window: 60) == :ok

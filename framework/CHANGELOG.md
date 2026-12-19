@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 These changes are available in source only. Hex packages at version 0.5.1 do not include them.
 
+- Expanded Lynx proof coverage and added continuous integration checks.
+- Give fixed-window rate counters a dedicated ETS owner so concurrent first requests and request exits cannot lose counters.
 - Added an opt-in Lynx proof suite for selected Nex properties, verified with Lean.
 
 ### Breaking changes
@@ -216,7 +218,7 @@ Nex 0.5.0 converges the framework onto a single, zero-ambiguity contract documen
 
 ### Added
 - **`Nex.WebSocket`**: User-level WebSocket support. Define a handler module with `use Nex.WebSocket` in `src/api/`, implement `handle_connect/1`, `handle_message/2`, `handle_disconnect/1`, and optionally `initial_state/1`. Automatically routed at `/ws/*` (e.g. `src/api/chat.ex` → `ws://host/ws/chat`). Supports broadcasting via `Nex.WebSocket.broadcast/2` and topic subscriptions via `Nex.WebSocket.subscribe/1`.
-- **`Nex.RateLimit`**: ETS-based sliding window rate limiter. `Nex.RateLimit.check/2` returns `:ok` or `{:error, :rate_limited}`. Configurable via `Application.put_env(:nex_core, :rate_limit, max: 100, window: 60)`.
+- **`Nex.RateLimit`**: ETS-based fixed-window rate limiter. `Nex.RateLimit.check/2` returns `:ok` or `{:error, :rate_limited}`. Configurable via `Application.put_env(:nex_core, :rate_limit, max: 100, window: 60)`.
 - **`Nex.RateLimit.Plug`**: Drop-in Plug middleware for per-IP rate limiting. Adds `X-RateLimit-Limit` and `X-RateLimit-Remaining` response headers. Returns HTTP 429 with JSON body when exceeded.
 
 ### Changed

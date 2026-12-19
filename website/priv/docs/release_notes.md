@@ -65,7 +65,7 @@ mix do loadpaths --no-compile + nex.routes --json > routes.json
 
 ### Features
 *   **WebSockets (`Nex.WebSocket`)**: User-level WebSocket support with easy routing via `src/api/*`.
-*   **Rate Limiting (`Nex.RateLimit`)**: Built-in ETS-based sliding window rate limiter, available as a direct API or a Plug middleware.
+*   **Rate Limiting (`Nex.RateLimit`)**: Built-in ETS-based fixed-window rate limiter, available as a direct API or a Plug middleware.
 
 ---
 

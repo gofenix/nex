@@ -19,7 +19,7 @@ defmodule Nex.MixProject do
   end
 
   def application do
-    [extra_applications: [:logger, :plug, :eex]]
+    [mod: {Nex.Application, []}, extra_applications: [:logger, :plug, :eex]]
   end
 
   defp deps do
