@@ -14,9 +14,10 @@ defmodule NexEtsExecutionProofTest do
       {elem(call, 0), form}
     end
 
-  [_, _, _] = Keyword.get_values(defs, :write_ets)
+  [_, _] = Keyword.get_values(defs, :write_ets)
 
-  for {name, form} <- defs, name in [:write_ets, :lookup_ets, :data] do
+  for {name, form} <- defs,
+      name in [:write_ets, :replacement, :literal_key?, :lookup_ets, :data] do
     Code.eval_quoted(form, [], __ENV__)
   end
 
@@ -141,10 +142,11 @@ defmodule NexEtsExecutionProofTest do
   end
 
   laws "match specs" do
+    cutoff(&Enumerable.reduce/3)
     law(binary_cas, ensures: compare_rows("sid", "other"), proof: ~LEAN"lynx_check (depth := 8)")
 
     law(tuple_cas,
-      ensures: compare_rows({:session, :sid}, {:session, :_}),
+      ensures: compare_rows({:session, :sid}, {:session, :other}),
       proof: ~LEAN"lynx_check (depth := 8)"
     )
 
@@ -153,6 +155,7 @@ defmodule NexEtsExecutionProofTest do
   end
 
   laws "racing writers" do
+    cutoff(&Enumerable.reduce/3)
     law(binary_winner, ensures: compete("sid"), proof: ~LEAN"lynx_check (depth := 8)")
     law(tuple_winner, ensures: compete({:session, :sid}), proof: ~LEAN"lynx_check (depth := 8)")
     law(binary_cleanup, ensures: cleanup_race("sid"), proof: ~LEAN"lynx_check (depth := 8)")
@@ -164,6 +167,7 @@ defmodule NexEtsExecutionProofTest do
   end
 
   laws "retry" do
+    cutoff(&Enumerable.reduce/3)
     law(binary_retry, ensures: retry("sid"), proof: ~LEAN"lynx_check (depth := 12)")
     law(tuple_retry, ensures: retry({:session, :sid}), proof: ~LEAN"lynx_check (depth := 12)")
   end

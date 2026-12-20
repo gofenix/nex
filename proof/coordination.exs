@@ -185,20 +185,17 @@ defmodule NexCoordinationProofTest do
     law(unique_initializer, ensures: race(), proof: ~LEAN"lynx_check (depth := 4)")
   end
 
-  # Expose the match specs themselves at the unsupported ETS select_replace boundary.
-  for {:defp, _,
-       [head, [do: {:==, _, [{{:., _, [:ets, :select_replace]}, _, [{:table, _, _}, spec]}, 1]}]]} <-
-        state do
-    head =
-      Macro.prewalk(head, fn
-        {:write_ets, meta, [{:table, _, _}, old, new]} -> {:replacement, meta, [old, new]}
-        other -> other
-      end)
+  # Compile the exact production selection logic and both match specifications.
+  for {:defp, _, [head, _]} = form <- state do
+    call = if elem(head, 0) == :when, do: hd(elem(head, 2)), else: head
 
-    Code.eval_quoted({:defp, [], [head, [do: spec]]}, [], __ENV__)
+    if elem(call, 0) in [:replacement, :literal_key?],
+      do: Code.eval_quoted(form, [], __ENV__)
   end
 
   laws "CAS terms" do
+    cutoff(&Enumerable.reduce/3)
+
     law(binary_guard(old, expires, updated, deadline),
       ensures:
         replacement({"id", old, expires}, {"id", updated, deadline}) ===
@@ -206,18 +203,61 @@ defmodule NexCoordinationProofTest do
             {{"id", :"$1", expires}, [{:"=:=", :"$1", {:const, old}}],
              [{:const, {"id", updated, deadline}}]}
           ],
-      proof: ~LEAN"apply Erlang.erlang.«=:=/2_self»"
+      proof: ~LEAN"""
+      refine ⟨16, ?_⟩
+      intro depth h
+      obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
+      rw [Nat.add_comm]
+      apply Erlang.erlang.«=:=/2_self»
+      """
+    )
+
+    law(bound_tuple(old, expires, updated, deadline),
+      ensures:
+        replacement({{:page, "id"}, old, expires}, {{:page, "id"}, updated, deadline}) ===
+          [
+            {{{:page, "id"}, :"$1", expires}, [{:"=:=", :"$1", {:const, old}}],
+             [{:const, {{:page, "id"}, updated, deadline}}]}
+          ],
+      proof: ~LEAN"""
+      refine ⟨16, ?_⟩
+      intro depth h
+      obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
+      rw [Nat.add_comm]
+      apply Erlang.erlang.«=:=/2_self»
+      """
+    )
+
+    law(unsafe_patterns(key),
+      ensures:
+        {literal_key?({:page, {:key, :"$01", key}}), literal_key?({:session, :_, key}),
+         literal_key?({:page, [key]}), literal_key?({:page, %{owner: key}})} ===
+          {false, false, false, false},
+      proof: ~LEAN"""
+      refine ⟨24, ?_⟩
+      intro depth h
+      obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
+      rw [Nat.add_comm]
+      apply Erlang.erlang.«=:=/2_self»
+      """
     )
 
     law(tuple_guard(key, old, expires, updated, deadline),
       ensures:
-        replacement({{:page, key}, old, expires}, {{:page, key}, updated, deadline}) ===
+        replacement({{:_, key}, old, expires}, {{:_, key}, updated, deadline}) ===
           [
             {{:"$1", :"$2", expires},
-             [{:"=:=", :"$1", {:const, {:page, key}}}, {:"=:=", :"$2", {:const, old}}],
+             [{:"=:=", :"$1", {:const, {:_, key}}}, {:"=:=", :"$2", {:const, old}}],
              [{{:"$1", {:const, updated}, deadline}}]}
           ],
-      proof: ~LEAN"simp [«tuple_guard:ensures/5», «replacement/2»]"
+      proof: ~LEAN"""
+      refine ⟨16, ?_⟩
+      intro depth h
+      obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
+      rw [Nat.add_comm]
+      simp [Lynx.apply, «tuple_guard:ensures/5», «replacement/2»]
+      apply Erlang.erlang.«=:=/2_self»
+      """
     )
   end
 

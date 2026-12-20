@@ -33,7 +33,10 @@ separate Lynx invocation with law caching disabled.
 
 Official Lynx [models ETS counter updates](https://github.com/josevalim/lynx/commit/720f0ec9a7405006bafab7f3c36b8f7c7158d06f).
 The [ETS execution checks](ets_execution.md) also use Nex's local extension
-for selected match specifications. Their conclusions depend on that model
+for fully bound replacement keys and the Nex-specific TTL deletion predicate.
+The pinned upstream revision does not include these extensions. Guarded
+fallback keys are checked at the [match term level](coordination.md) and
+in BEAM tests, outside these execution checks. Their conclusions depend on that model
 faithfully representing those ETS operations. They do not establish the
 correctness of the Erlang VM or cover arbitrary match specifications.
 
@@ -49,7 +52,7 @@ The first negative control deliberately claims that `:head` is a page action. Th
 
 ## How to read results
 
-The positive suite contains 380 laws in 101 groups across 25 files. Of these, 333 range over variables. The 47 zero-argument laws include 26 fixed examples and 21 finite scenarios checked with `lynx_check`. The script prints the law count for each successful positive run. Variables can range over just one field in an otherwise fixed input. A law with variables does not imply full coverage of the API. Lynx flags fixed examples, and Elixir can flag unused clauses and constant conditions when the route proofs call extracted code on a restricted input domain.
+The positive suite contains 382 laws in 101 groups across 25 files. Of these, 335 range over variables. The 47 zero-argument laws include 26 fixed examples and 21 finite scenarios checked with `lynx_check`. The script prints the law count for each successful positive run. Variables can range over just one field in an otherwise fixed input. A law with variables does not imply full coverage of the API. Lynx flags fixed examples, and Elixir can flag unused clauses and constant conditions when the route proofs call extracted code on a restricted input domain.
 
 For each requested positive file the runner parses the Elixir AST and counts explicit `law` and `laws` declarations. It expands the literal-list loop used by `base.exs` when counting generated laws. The total must agree with Lean's timing lines and ExUnit's single passing group summary. This detects missing runs and count mismatches. It does not match individual theorem names or evaluate arbitrary metaprogramming. Update the counting rule if a new generator uses a different shape.
 

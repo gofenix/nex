@@ -114,19 +114,36 @@ defmodule Nex.StateTable do
   # Compare the whole row so concurrent writes to distinct keys do not overwrite each other.
   defp write_ets(table, nil, new_row), do: :ets.insert_new(table, new_row)
 
-  defp write_ets(table, {id, data, expires_at}, new_row) when is_binary(id) do
-    :ets.select_replace(table, [
-      {{id, :"$1", expires_at}, [{:"=:=", :"$1", {:const, data}}], [{:const, new_row}]}
-    ]) == 1
+  defp write_ets(table, row, new_row) do
+    :ets.select_replace(table, replacement(row, new_row)) == 1
   end
 
-  defp write_ets(table, {id, data, expires_at}, {id, new_data, new_expiry}) do
-    :ets.select_replace(table, [
-      {{:"$1", :"$2", expires_at},
-       [{:"=:=", :"$1", {:const, id}}, {:"=:=", :"$2", {:const, data}}],
-       [{{:"$1", {:const, new_data}, new_expiry}}]}
-    ]) == 1
+  defp replacement({id, data, expires_at}, {id, new_data, new_expiry} = new_row) do
+    if literal_key?(id) do
+      [{{id, :"$1", expires_at}, [{:"=:=", :"$1", {:const, data}}], [{:const, new_row}]}]
+    else
+      [
+        {{:"$1", :"$2", expires_at},
+         [{:"=:=", :"$1", {:const, id}}, {:"=:=", :"$2", {:const, data}}],
+         [{{:"$1", {:const, new_data}, new_expiry}}]}
+      ]
+    end
   end
+
+  # A fully bound head lets ETS look up one key. Match variables and map
+  # patterns can match other keys, so use the exact guard for uncertain terms.
+  defp literal_key?(id) when is_binary(id) or is_number(id), do: true
+  defp literal_key?(:_), do: false
+
+  defp literal_key?(id) when is_atom(id) do
+    case Atom.to_string(id) do
+      <<"$", _::binary>> -> false
+      _ -> true
+    end
+  end
+
+  defp literal_key?(id) when is_tuple(id), do: Enum.all?(Tuple.to_list(id), &literal_key?/1)
+  defp literal_key?(_), do: false
 
   def cleanup_expired(table, now \\ System.system_time(:millisecond)) do
     if Nex.Config.state_node() == :mnesia do
