@@ -3,24 +3,29 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 root=$PWD
-revision=0713aa301adb349e2d918c4e46120cb207f19f97
-lynx=${LYNX_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nex/lynx-$revision}
-
 negative=false
 case "${1:-}" in
+  --all)
+    if [[ $# != 1 ]]; then
+      echo 'Use --all without file arguments.' >&2
+      exit 1
+    fi
+    "$root/scripts/prove.sh"
+    exec "$root/scripts/prove.sh" --negative
+    ;;
   --negative) negative=true; set -- proof/negative/head.exs proof/negative/refresh.exs proof/negative/limit.exs ;;
   "") set -- proof/*.exs ;;
 esac
 
-if [[ ! -e "$lynx" && -z "${LYNX_DIR:-}" ]]; then
-  git clone https://github.com/josevalim/lynx.git "$lynx"
-  git -C "$lynx" checkout --detach "$revision"
+if ! command -v lean >/dev/null || ! command -v lake >/dev/null; then
+  export PATH="$PATH:${XDG_CACHE_HOME:-$HOME/.cache}/nex/lean-4.36.0/bin"
 fi
-if [[ "$(git -C "$lynx" rev-parse HEAD)" != "$revision" ]] || ! git -C "$lynx" diff --quiet HEAD; then
-  echo "Expected a clean Lynx checkout at $revision" >&2
+if ! command -v lean >/dev/null || ! command -v lake >/dev/null; then
+  echo 'Put Lean 4.36.0 and lake on PATH or install them under the Nex cache.' >&2
   exit 1
 fi
-lynx=$(cd "$lynx" && pwd)
+
+lynx=$("$root/scripts/prepare-lynx.sh")
 if ! (cd "$lynx" && lean --version | grep 'version 4\.36\.0,' >/dev/null); then
   echo 'Put Lean 4.36.0 and lake on PATH.' >&2
   exit 1

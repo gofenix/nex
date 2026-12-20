@@ -36,12 +36,14 @@ This covers the decision at a given time, not a sweep racing a write.
 Two callers use the production missing-row clause of `write_ets/3` on the
 same key. At depth four in Lynx's ETS model exactly one caller succeeds and
 the row contains that caller's payload and expiry. For existing rows the
-proof stops at the argument to `:ets.select_replace/2`. It checks the generated
+proof in this file stops at the argument to `:ets.select_replace/2`. It checks the generated
 terms for a binary key and a tagged tuple key with arbitrary payload,
 expiry and replacement values. Both specs preserve the expected expiry and
 compare old data as an exact constant. The tuple branch also compares the key
-as a constant. Lynx does not execute these match specs or establish atomicity
-of replacement in the VM.
+as a constant. The [ETS execution checks](ets_execution.md) exercise selected
+specifications in bounded scenarios using Nex’s local Lynx extension. They
+assume the model implements those operations correctly and do not establish
+atomicity of replacement in the VM.
 
 ## Flash
 

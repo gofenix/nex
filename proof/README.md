@@ -4,7 +4,10 @@ These [Lynx](https://github.com/josevalim/lynx) laws check specific properties o
 
 ## Run
 
-Use Elixir 1.20.5, OTP 29 and Lean 4.36.0 with both `lean` and `lake` on PATH. Fetch ordinary project dependencies once in a clean checkout.
+Use Git, Elixir 1.20.5, OTP 29 and Lean 4.36.0. The runner searches PATH for
+`lean` and `lake`, then checks `$XDG_CACHE_HOME/nex/lean-4.36.0/bin` (default
+`~/.cache/nex/lean-4.36.0/bin`) for missing tools. Use a standard Mix environment
+without custom build paths. Fetch project dependencies once in a clean checkout.
 
 ```sh
 for project in framework nex_base installer; do
@@ -12,15 +15,32 @@ for project in framework nex_base installer; do
 done
 ```
 
-From the repository root, run the suite with one command.
+From the repository root, run all positive laws followed by the expected negative controls.
+
+```sh
+scripts/prove.sh --all
+```
+
+The runner downloads [official Lynx](https://github.com/josevalim/lynx/commit/0713aa301adb349e2d918c4e46120cb207f19f97)
+at `0713aa301adb349e2d918c4e46120cb207f19f97` under `$XDG_CACHE_HOME/nex`
+(default `~/.cache/nex`). To supply a clean checkout of that revision, set
+`LYNX_DIR`. The runner leaves the upstream checkout untouched. It creates
+a separate build checkout keyed by the revision and [local ETS patch](lynx/ets.patch),
+and checks its source against the patched tree on every run. Generated Lean
+files remain under `tmp/` in that build checkout. The runner compiles the
+three packages in the test environment, then loads their BEAM files into a
+separate Lynx invocation with law caching disabled.
+
+Official Lynx [models ETS counter updates](https://github.com/josevalim/lynx/commit/720f0ec9a7405006bafab7f3c36b8f7c7158d06f).
+The [ETS execution checks](ets_execution.md) also use Nex's local extension
+for selected match specifications. Their conclusions depend on that model
+faithfully representing those ETS operations. They do not establish the
+correctness of the Erlang VM or cover arbitrary match specifications.
+
+These commands run the positive suite, a selected file and the negative controls separately.
 
 ```sh
 scripts/prove.sh
-```
-
-Official Lynx now [models ETS counter updates](https://github.com/josevalim/lynx/commit/720f0ec9a7405006bafab7f3c36b8f7c7158d06f) as proposed in [PR #101](https://github.com/josevalim/lynx/pull/101). The first invocation downloads [Lynx](https://github.com/josevalim/lynx/commit/0713aa301adb349e2d918c4e46120cb207f19f97) at revision `0713aa301adb349e2d918c4e46120cb207f19f97` under `$XDG_CACHE_HOME/nex` (default `~/.cache/nex`) and builds its Lean modules. Set `LYNX_DIR` to reuse a dedicated clean checkout at that revision. Run from a standard Mix environment without custom build paths. The script compiles all three packages in the test environment, loads their BEAM files into a separate Lynx Mix invocation, and disables law caching. Generated Lean files remain in the Lynx checkout under `tmp/`.
-
-```sh
 scripts/prove.sh proof/classification.exs
 scripts/prove.sh --negative
 ```
@@ -29,7 +49,7 @@ The first negative control deliberately claims that `:head` is a page action. Th
 
 ## How to read results
 
-The positive suite contains 370 laws in 98 groups across 24 files. Of these, 333 range over variables. The 37 zero-argument laws include 26 fixed examples and 11 finite scenarios checked with `lynx_check`. The script prints the law count for each successful positive run. Variables can range over just one field in an otherwise fixed input. A law with variables does not imply full coverage of the API. Lynx flags fixed examples, and Elixir can flag unused clauses and constant conditions when the route proofs call extracted code on a restricted input domain.
+The positive suite contains 380 laws in 101 groups across 25 files. Of these, 333 range over variables. The 47 zero-argument laws include 26 fixed examples and 21 finite scenarios checked with `lynx_check`. The script prints the law count for each successful positive run. Variables can range over just one field in an otherwise fixed input. A law with variables does not imply full coverage of the API. Lynx flags fixed examples, and Elixir can flag unused clauses and constant conditions when the route proofs call extracted code on a restricted input domain.
 
 For each requested positive file the runner parses the Elixir AST and counts explicit `law` and `laws` declarations. It expands the literal-list loop used by `base.exs` when counting generated laws. The total must agree with Lean's timing lines and ExUnit's single passing group summary. This detects missing runs and count mismatches. It does not match individual theorem names or evaluate arbitrary metaprogramming. Update the counting rule if a new generator uses a different shape.
 
@@ -54,7 +74,7 @@ This index groups all 65 Elixir source files under the three package `lib/` dire
 | `nex/check`, `nex/req`, `nex/signature`, `nex/navigation`, `nex/static`, `nex/page`, `nex/middleware` | [Request, matcher, static and guard-related cases](routes.md), [composed request and middleware behavior](routing_extra.md), [LiveView events, patches and static slots](live_page.md), [revalidation expiry](dispatch.md), [query merging, guard decisions and general cache timing](route_contracts.md), and [middleware cache hits](runtime.md) |
 | `nex`, `nex/response`, `nex/websocket`, `nex/live_reload_socket`, `nex/live`, `nex/cookie` | [Response construction, process state and socket callbacks](responses.md) and [cookie max-age selection](request_state.md) |
 | `nex/handler/page`, `nex/handler/lifecycle`, `nex/handler/responder`, `nex/handler/stream` | [Page ID, flash eligibility and encoding](responses.md), [page request cleanup](dispatch.md), [lifecycle state isolation](request_state.md) and [headers and status selection](transport.md) |
-| `nex/store`, `nex/state_table`, `nex/session`, `nex/session_cleaner`, `nex/flash` | [Selected state laws](state.md), [serialized consumption](consumption.md), [simulated retries](transitions.md), [expiration, CAS terms and partial Flash removal](coordination.md), and [session decisions](request_state.md) |
+| `nex/store`, `nex/state_table`, `nex/session`, `nex/session_cleaner`, `nex/flash` | [Selected state laws](state.md), [serialized consumption](consumption.md), [simulated retries](transitions.md), [expiration, CAS terms and partial Flash removal](coordination.md), [bounded ETS execution](ets_execution.md), and [session decisions](request_state.md) |
 | `nex/rate_limit` | [Fixed-window admission](limits.md) and [clock boundaries](state.md). Owner restarts and cleanup remain outside the proofs. |
 | `nex/replicated_state` | [Replica admission](transitions.md) and [arbitrary proper-list quorum and expiration](coordination.md) under a supplied snapshot. Mnesia execution and partitions remain outside the proofs. |
 | `nex/helpers`, `nex/server`, `nex/upload`, `nex/validator` | [Input handling](misc.md), [validator, upload and formatting decisions](inputs.md) and [listener defaults](runtime.md) |

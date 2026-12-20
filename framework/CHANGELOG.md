@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 These changes are available in source only. Hex packages at version 0.5.1 do not include them.
 
+- Extend the local Lynx ETS model for state replacement and expiration checks.
 - Isolate session cleaner tests and wait for message processing before checking cleanup.
 - Reject uploads when `max_size` is set and the file size cannot be determined.
 - Expand Lynx proof coverage for framework behavior, including state coordination and expiration.

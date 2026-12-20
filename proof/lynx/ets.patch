@@ -1,0 +1,155 @@
+diff --git a/Lean/Lynx/Concurrent.lean b/Lean/Lynx/Concurrent.lean
+index 32c5784fbe9e92910b059f927ad85117122cbbc8..420a40f6faa504361e4e8da0fd71fbd417de8ec1 100644
+--- a/Lean/Lynx/Concurrent.lean
++++ b/Lean/Lynx/Concurrent.lean
+@@ -1213,0 +1214,25 @@ not. -/
++  | .replaceRow expected proposal =>
++      match table.type with
++      | .set =>
++          if table.writes requester then
++            if Kernel.any table.objects (fun row => Term.equalExact (Term.fuel expected row) expected row) then
++              some (.integer 1, some (put proposal table.objects))
++            else some (.integer 0, none)
++          else none
++      | _ => some (.atom "outside_selection_model", none)
++  | .expireOne now =>
++      match table.type with
++      | .set =>
++          if table.writes requester then
++            match table.objects with
++            | [] => some (.integer 0, none)
++            | [object] =>
++                match element 3 object with
++                | some (.integer expiry) =>
++                    if size object == 3 then
++                      if expiry ≤ now then some (.integer 1, some []) else some (.integer 0, none)
++                    else some (.atom "outside_selection_model", none)
++                | _ => some (.atom "outside_selection_model", none)
++            | _ => some (.atom "outside_selection_model", none)
++          else none
++      | _ => some (.atom "outside_selection_model", none)
+diff --git a/Lean/Lynx/Concurrent/Rename.lean b/Lean/Lynx/Concurrent/Rename.lean
+index 02f75d8e6683fe230ed8dc42f1141f2ccbd9606b..0ed01d57707a9a381f24ebaae7b8b43f79f9c87d 100644
+--- a/Lean/Lynx/Concurrent/Rename.lean
++++ b/Lean/Lynx/Concurrent/Rename.lean
+@@ -534,0 +535,2 @@ spawned, the last included, while it lives. -/
++  | .replaceRow expected proposal => .replaceRow (expected.rename ρ) (proposal.rename ρ)
++  | .expireOne now => .expireOne now
+@@ -2070,0 +2073,33 @@ theorem apply_table (table : Table) (requester : PID) (op : EtsOp) :
++  | replaceRow expected proposal =>
++    simp only [Table.apply, Renaming.etsOp, writes_table]
++    simp only [Renaming.table]
++    cases table.type
++    case bag | duplicateBag => rfl
++    simp only [Kernel.any_eq, List.any_map, Function.comp_def, Term.fuel_rename, Term.equalExact_rename]
++    split
++    · split
++      · simp only [Option.map_some, Term.rename_integer, put_rename]
++      · rfl
++    · rfl
++  | expireOne now =>
++    simp only [Table.apply, Renaming.etsOp, writes_table]
++    simp only [Renaming.table]
++    cases table.type
++    case bag | duplicateBag => rfl
++    simp only
++    split
++    · cases table.objects with
++      | nil => rfl
++      | cons object rest =>
++        cases rest
++        case cons => rfl
++        simp only [List.map_cons, List.map_nil, element_rename, size_rename]
++        cases Table.element 3 object with
++        | none => rfl
++        | some value =>
++          cases value
++          case integer expiry =>
++            simp only [Option.map_some, Term.rename_integer]
++            split <;> first | rfl | split <;> rfl
++          all_goals rfl
++    · rfl
+diff --git a/Lean/Lynx/Concurrent/Trace.lean b/Lean/Lynx/Concurrent/Trace.lean
+index cb4290f76a84a4b42fb0c3447a1d76f7560825af..640a07a8d55e1695e1ffe6e7f794f3939491acbc 100644
+--- a/Lean/Lynx/Concurrent/Trace.lean
++++ b/Lean/Lynx/Concurrent/Trace.lean
+@@ -180,0 +181,2 @@ private def showRequest (processId : PID) (reply : Option Term) : Request → St
++        | .replaceRow expected proposal => s!"replaces {showTerm expected} with {showTerm proposal} in {table}"
++        | .expireOne now => s!"deletes rows expiring by {now} in {table}"
+diff --git a/Lean/Lynx/Equivariant/Builtins.lean b/Lean/Lynx/Equivariant/Builtins.lean
+index 47c67592cb8b904557cb343854449e817ddc7b00..9a9f697c4627f3a6deecac994f0030c006131fa6 100644
+--- a/Lean/Lynx/Equivariant/Builtins.lean
++++ b/Lean/Lynx/Equivariant/Builtins.lean
+@@ -26,0 +27 @@ lynx_internal_equivariant_lemmas
++  Lynx.Ets.replacement Lynx.Ets.selectionReply
+diff --git a/Lean/Lynx/Modules/Erlang/ets.lean b/Lean/Lynx/Modules/Erlang/ets.lean
+index d9e450e2e9add8c38ee53a3f129264c944888aea..16bcbb0caf1c3596e5558a224a2a44604630f029 100644
+--- a/Lean/Lynx/Modules/Erlang/ets.lean
++++ b/Lean/Lynx/Modules/Erlang/ets.lean
+@@ -190,0 +191,25 @@ def counterReply (listed : Bool) (reply : Term) : Result :=
++/-- Decode the exact-key match heads, guards and replacement terms of the Nex
++set CAS. In both forms the replacement keeps the matched key. -/
++def replacement : Term → Option (Term × Term)
++  | .cons (.tuple ⟨[
++      .tuple ⟨[key@(.bitstring bytes 0 _), .atom "$1", .integer expiry]⟩,
++      .cons (.tuple ⟨[.atom "=:=", .atom "$1", .tuple ⟨[.atom "const", data]⟩]⟩) .nil,
++      .cons (.tuple ⟨[.atom "const", proposal@(.tuple ⟨[.bitstring nextBytes 0 _, _, .integer _]⟩)]⟩) .nil]⟩) .nil =>
++    if bytes == nextBytes then
++      some (.tuple #[key, data, .integer expiry], proposal)
++    else none
++  | .cons (.tuple ⟨[
++      .tuple ⟨[.atom "$1", .atom "$2", .integer expiry]⟩,
++      .cons (.tuple ⟨[.atom "=:=", .atom "$1", .tuple ⟨[.atom "const", key]⟩]⟩)
++        (.cons (.tuple ⟨[.atom "=:=", .atom "$2", .tuple ⟨[.atom "const", data]⟩]⟩) .nil),
++      .cons (.tuple ⟨[.tuple ⟨[.atom "$1", .tuple ⟨[.atom "const", updated]⟩, .integer deadline]⟩]⟩) .nil]⟩) .nil =>
++    some (.tuple #[key, data, .integer expiry], .tuple #[key, updated, .integer deadline])
++  | _ => none
++
++/-- A selection outside the modeled domain cannot be caught as an ETS exception. -/
++def selectionReply (reply : Term) : Result :=
++  match reply with
++  | .cons (.atom "outside_selection_model") _ =>
++      .error (Exception.exhaustedBy "ETS selection on this table is not modeled")
++  | _ => answer reply
++
+@@ -286,0 +312,17 @@ def «update_counter/4» (_ : Dispatcher) (tab key updates default : Term) : Res
++/-- Replace the sole matching set object, returning the count (ets_select_replace_2). -/
++def «select_replace/2» (_ : Dispatcher) (tab spec : Term) : Result :=
++  match tab, Lynx.Ets.replacement spec with
++  | .reference reference, some (expected, proposal) =>
++      .request (.ets reference (.replaceRow expected proposal)) selectionReply
++  | _, _ => .error (Exception.exhaustedBy "This ETS select_replace operation is not modeled")
++
++/-- Delete a matching expired row and return the count (ets_internal_select_delete_2). -/
++def «select_delete/2» (_ : Dispatcher) (tab spec : Term) : Result :=
++  match tab, spec with
++  | .reference reference, .cons (.tuple ⟨[
++      .tuple ⟨[.atom "_", .atom "_", .atom "$1"]⟩,
++      .cons (.tuple ⟨[.atom "=<", .atom "$1", .integer now]⟩) .nil,
++      .cons (.atom "true") .nil]⟩) .nil =>
++    .request (.ets reference (.expireOne now)) selectionReply
++  | _, _ => .error (Exception.exhaustedBy "This ETS select_delete operation is not modeled")
++
+diff --git a/Lean/Lynx/Term/DataTypes.lean b/Lean/Lynx/Term/DataTypes.lean
+index 9d0dee5f16410ecfb14a6459bfe597e4623a585c..dfb722360bad2387e97dbb300c3eaf1678a77672 100644
+--- a/Lean/Lynx/Term/DataTypes.lean
++++ b/Lean/Lynx/Term/DataTypes.lean
+@@ -305,0 +306,4 @@ inductive EtsOp where
++  /-- Compare an entire set row with an exact expected object, replacing it on match. -/
++  | replaceRow (expected proposal : Term)
++  /-- Delete an expired triple in a set containing at most one object. -/
++  | expireOne (now : Int)
+diff --git a/Lean/modules.json b/Lean/modules.json
+index 11b6571c5d751bc97c0ffd66f3f543e037318662..c258f9865ab8c7c14d694f2e9fa9035e696e62bd 100644
+--- a/Lean/modules.json
++++ b/Lean/modules.json
+@@ -64,0 +65,2 @@
++  "select_replace/2": {"pure": false},
++  "select_delete/2": {"pure": false},
+diff --git a/lib/lynx/translation.ex b/lib/lynx/translation.ex
+index a7f01e3d7e975bdce3d3685a20d9fb16202f4dfb..dd49219ce3d16b37bc3654f3adee3666a1e28ec3 100644
+--- a/lib/lynx/translation.ex
++++ b/lib/lynx/translation.ex
+@@ -67,0 +68,2 @@ defmodule Lynx.Translation do
++    {:ets, :select_delete, 2} => {:concurrent, false},
++    {:ets, :select_replace, 2} => {:concurrent, false},
