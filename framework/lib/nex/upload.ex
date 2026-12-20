@@ -36,9 +36,11 @@ defmodule Nex.Upload do
   defp file_result({:error, reason}, context), do: {:error, "#{context}: #{inspect(reason)}"}
   defp validate_size(_path, nil), do: :ok
   defp validate_size(path, max) do
-    with {:ok, %{size: size}} when size > max <- File.stat(path),
-         do: {:error, "File too large. Maximum size is #{max} bytes"},
-         else: (_ -> :ok)
+    case File.stat(path) do
+      {:ok, %{size: size}} when size > max -> {:error, "File too large. Maximum size is #{max} bytes"}
+      {:ok, _} -> :ok
+      {:error, _} -> {:error, "Cannot determine file size"}
+    end
   end
   defp allowed(_value, nil, _label), do: :ok
   defp allowed(value, list, label) do

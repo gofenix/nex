@@ -59,6 +59,28 @@ defmodule Nex.UploadTest do
   end
 
   describe "validate/2" do
+    @tag :tmp_dir
+    test "rejects a missing file when max_size is set", %{tmp_dir: dir} do
+      upload = %Plug.Upload{path: Path.join(dir, "missing.txt")}
+
+      assert Nex.Upload.validate(upload, max_size: 3) == {:error, "Cannot determine file size"}
+    end
+
+    @tag :tmp_dir
+    test "accepts a file exactly at max_size", %{tmp_dir: dir} do
+      upload = %Plug.Upload{path: Path.join(dir, "exact.txt")}
+      File.write!(upload.path, "abc")
+
+      assert Nex.Upload.validate(upload, max_size: 3) == :ok
+    end
+
+    @tag :tmp_dir
+    test "skips the size check without max_size", %{tmp_dir: dir} do
+      upload = %Plug.Upload{path: Path.join(dir, "missing.txt")}
+
+      assert Nex.Upload.validate(upload, []) == :ok
+    end
+
     test "returns ok for valid upload" do
       temp_file = "/tmp/test_validate_#{:rand.uniform(10000)}.txt"
       File.write!(temp_file, "content")

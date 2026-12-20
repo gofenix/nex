@@ -64,10 +64,31 @@ if "$negative"; then
 else
   verify "$@" 2>&1 | tee "$log"
   # ExUnit counts groups. Lynx prints one timing line per checked theorem.
-  laws=$(grep -Ec '^(├─|└─) .+/[0-9]+ \([0-9]+ms\)$' "$log" || true)
-  if [[ ${laws:-0} -eq 0 ]] || ! grep -Eq '^Result: [1-9][0-9]* passed$' "$log"; then
-    echo 'Expected a nonempty suite of passing Lynx laws' >&2
-    exit 1
-  fi
-  echo "Verified $laws laws."
+  elixir -e '
+  [log | files] = System.argv()
+  {laws, groups} =
+    Enum.reduce(files, {0, 0}, fn file, {laws, groups} ->
+      tree = file |> Path.expand(System.fetch_env!("NEX_PROOF_ROOT")) |> File.read!() |> Code.string_to_quoted!(file: file)
+      {_, {n, g}} = Macro.prewalk(tree, {0, 0}, fn
+        # base.exs generates one filter law per item in a literal list.
+        {:for, _, [{:<-, _, [_, items]}, [do: body]]}, counts when is_list(items) ->
+          {{:__block__, [], List.duplicate(body, length(items))}, counts}
+
+        {:law, _, [_, _]} = node, {n, g} -> {node, {n + 1, g}}
+        {:laws, _, args} = node, {n, g} when is_list(args) -> {node, {n, g + 1}}
+        node, counts -> {node, counts}
+      end)
+      if n == 0 or g == 0, do: raise("No proof declarations in #{file}")
+      {laws + n, groups + g}
+    end)
+
+  output = File.read!(log)
+  checked = length(Regex.scan(~r/^(├─|└─) .+\/[0-9]+ \([0-9]+ms\)$/m, output))
+  results = Regex.scan(~r/^Result: .*$/m, output, capture: :first) |> List.flatten()
+  unless checked == laws and results == ["Result: #{groups} passed"] do
+    IO.puts(:stderr, "Expected #{laws} laws in #{groups} groups, got #{checked} timings and #{inspect(results)}")
+    System.halt(1)
+  end
+  IO.puts("Verified #{laws} laws.")
+' -- "$log" "$@"
 fi
