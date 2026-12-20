@@ -18,7 +18,7 @@ From the repository root, run the suite with one command.
 scripts/prove.sh
 ```
 
-The counter laws need the ETS model proposed in [Lynx PR #101](https://github.com/josevalim/lynx/pull/101). The first invocation downloads the [Lynx fork](https://github.com/gofenix/lynx/commit/8a6d4abe610d45d74377de4e0768b4ecc6bef30f) at revision `8a6d4abe610d45d74377de4e0768b4ecc6bef30f` under `$XDG_CACHE_HOME/nex` (default `~/.cache/nex`) and builds its Lean modules. Set `LYNX_DIR` to reuse a dedicated clean checkout at that revision. Run from a standard Mix environment without custom build paths. The script compiles all three packages in the test environment, loads their BEAM files into a separate Lynx Mix invocation, and disables law caching. Generated Lean files remain in the Lynx checkout under `tmp/`.
+Official Lynx now [models ETS counter updates](https://github.com/josevalim/lynx/commit/720f0ec9a7405006bafab7f3c36b8f7c7158d06f) as proposed in [PR #101](https://github.com/josevalim/lynx/pull/101). The first invocation downloads [Lynx](https://github.com/josevalim/lynx/commit/0713aa301adb349e2d918c4e46120cb207f19f97) at revision `0713aa301adb349e2d918c4e46120cb207f19f97` under `$XDG_CACHE_HOME/nex` (default `~/.cache/nex`) and builds its Lean modules. Set `LYNX_DIR` to reuse a dedicated clean checkout at that revision. Run from a standard Mix environment without custom build paths. The script compiles all three packages in the test environment, loads their BEAM files into a separate Lynx Mix invocation, and disables law caching. Generated Lean files remain in the Lynx checkout under `tmp/`.
 
 ```sh
 scripts/prove.sh proof/classification.exs

@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 root=$PWD
-revision=8a6d4abe610d45d74377de4e0768b4ecc6bef30f
+revision=0713aa301adb349e2d918c4e46120cb207f19f97
 lynx=${LYNX_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nex/lynx-$revision}
 
 negative=false
@@ -13,7 +13,7 @@ case "${1:-}" in
 esac
 
 if [[ ! -e "$lynx" && -z "${LYNX_DIR:-}" ]]; then
-  git clone https://github.com/gofenix/lynx.git "$lynx"
+  git clone https://github.com/josevalim/lynx.git "$lynx"
   git -C "$lynx" checkout --detach "$revision"
 fi
 if [[ "$(git -C "$lynx" rev-parse HEAD)" != "$revision" ]] || ! git -C "$lynx" diff --quiet HEAD; then
