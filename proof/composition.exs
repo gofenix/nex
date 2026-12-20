@@ -70,7 +70,6 @@ defmodule NexCompositionProofTest do
   laws "predicate composition", options: [maxHeartbeats: 4_000_000] do
     cutoff(&:erlang.binary_to_existing_atom/1)
     cutoff(&NexBase.default_conn/0)
-    termination_suffix(&NexBase.not_filter/4, ~LEAN"partial_fixpoint")
     termination_suffix(&Repo.child_spec/1, ~LEAN"partial_fixpoint")
 
     law(chain(first, a, second, b),

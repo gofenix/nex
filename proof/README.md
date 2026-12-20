@@ -48,11 +48,11 @@ scripts/prove.sh proof/classification.exs
 scripts/prove.sh --negative
 ```
 
-The first negative control deliberately claims that `:head` is a page action. The second changes deletion by full row to deletion by key in an isolated copy of the ETS read path. The third raises a quota by one in an isolated copy of the admission branch. Expect three failed ExUnit groups in the negative log. The script requires the rejected claim and both counterexample schedules showing a lost refresh and a second admission. ExUnit counts law groups. The individual law names appear in Lean's timing output.
+The first negative control deliberately claims that `:head` is a page action. The second changes deletion by full row to deletion by key in an isolated copy of the ETS read path. The third raises a quota by one in an isolated copy of the admission branch. The fourth clears a nonempty NexBase filter after applying the production range operation. Expect four failed ExUnit groups in the negative log. The script checks the Lean equality rejection for each false claim and both counterexample schedules showing a lost refresh and a second admission. ExUnit counts law groups. The individual law names appear in Lean's timing output.
 
 ## How to read results
 
-The positive suite contains 393 laws in 103 groups across 26 files. Of these, 346 range over variables. The 47 zero-argument laws include 26 fixed examples and 21 finite scenarios checked with `lynx_check`. The script prints the law count for each successful positive run. Variables can range over just one field in an otherwise fixed input. A law with variables does not imply full coverage of the API. Lynx flags fixed examples, and Elixir can flag unused clauses and constant conditions when the route proofs call extracted code on a restricted input domain.
+The positive suite contains 482 laws in 118 groups across 29 files. Of these, 421 range over variables. The 61 zero-argument laws include 37 fixed examples and 24 finite scenarios checked with `lynx_check`. The script prints the law count for each successful positive run. Variables can range over just one field in an otherwise fixed input. A law with variables does not imply full coverage of the API. Lynx flags fixed examples, and Elixir can flag unused clauses and constant conditions when the route proofs call extracted code on a restricted input domain.
 
 For each requested positive file the runner parses the Elixir AST and counts explicit `law` and `laws` declarations. It expands the literal-list loop used by `base.exs` when counting generated laws. The total must agree with Lean's timing lines and ExUnit's single passing group summary. This detects missing runs and count mismatches. It does not match individual theorem names or evaluate arbitrary metaprogramming. Update the counting rule if a new generator uses a different shape.
 
@@ -66,6 +66,7 @@ The [classification laws](classification.exs) cover all eight listed reserved fu
 - [LiveView patches](live_page.md) include generated mount and event callbacks that reject `:__changed__` before Phoenix applies the patch. A fixture with a component target and markup in textarea text ignores every event name. This covers that compiled page, not arbitrary templates.
 - [Rate limits](limits.md) check duration separation and admission under a two-caller race. [SSE framing](responses.md) includes two fixed preframed chunks. [Transport laws](transport.md) extend that check to arbitrary binary suffixes after `data: ` and `event: `, and cover event names beginning with CR or LF. Tests cover the remaining line splitting and streaming behavior.
 - [Single-row queries](base.md) check the implicit two-row limit and selected explicit limits. [Result handling](composition.md) checks empty, single and two-row results independently of the database.
+- [NexBase predicates](db_filters.md) check the SQL and ordered parameters of a public builder chain and the offset used after two update assignments. [Write statements](db_writes.md) cover selected batching, conflict and row-identity cases. [Runtime checks](db_runtime.md) cover result conversion and finite repository-switching scenarios. Real database tests remain necessary for driver behavior, returned rows and transaction isolation.
 
 ## Source inventory
 
@@ -92,8 +93,8 @@ This index groups all 65 Elixir source files under the three package `lib/` dire
 
 | Files in remaining packages | Scope |
 | --- | --- |
-| `nex_base/lib/nex_base`, `nex_base/lib/nex_base/{conn,query}` | [Selected operations on query and connection data](base.md), [query composition](composition.md), [pagination and write scope](query_scope.md) and [SQL fragments, cardinality and rollback results](database.md) |
+| `nex_base/lib/nex_base`, `nex_base/lib/nex_base/{conn,query}` | [Selected operations on query and connection data](base.md), [query composition](composition.md), [pagination and write scope](query_scope.md), [filter composition and SQL parameters](db_filters.md), [write SQL and transaction gates](db_writes.md), [result and connection handling](db_runtime.md) and [SQL fragments, cardinality and rollback results](database.md) |
 | `nex_base/lib/nex_base/repo` | [Child specification identity](composition.md). Supervisor startup remains outside the proofs. |
-| `nex_base/lib/nex_base/repo/{postgres,sqlite}` | [Configuration precedence and keyword merging](boundaries.md) with a source check for SQLite delegation. No Ecto startup, SQL execution or transactions. |
+| `nex_base/lib/nex_base/repo/{postgres,sqlite}` | [Configuration precedence and keyword merging](boundaries.md) with a source check for SQLite delegation. [Dynamic repo selection](db_runtime.md) checks process-local state for specific schedules. No Ecto startup or SQL execution. |
 | `installer/lib/nex/new/{legacy,options}` | [Starter selection](misc.md) and [local requirements and command choices](tooling.md) |
 | `installer/lib/mix/tasks/nex.new`, `installer/lib/nex/new/{generator,messages,template}` | [Retry paths, assigns, message delegation and template selection](tooling.md). No interactive CLI, EEx rendering, formatting or file generation. |

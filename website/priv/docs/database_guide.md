@@ -41,6 +41,11 @@ For SQLite, add `{:ecto_sqlite3, "~> 0.17"}` to the dependency list, create the 
 
 Use `NexBase.from("users")` for the default connection or `NexBase.from(conn, "users")` for a specific database. A SELECT returns a list of string-keyed maps, even when the column list uses atoms. Use `single()` to require one row or `maybe_single()` to allow zero rows and return `nil`. Both reject multiple rows in the requested page.
 
+`one!()` and `maybe_one()` execute a row fetch immediately. They keep the filters,
+ordering and requested page. They ignore CSV, GeoJSON, EXPLAIN, head-only and
+count options to return a row map. Both raise on multiple matches. Only
+`maybe_one()` returns `nil` on an empty page.
+
 ### SELECT
 
 ```elixir
@@ -123,7 +128,7 @@ Use `max_affected(n)` to cap an UPDATE or DELETE. Read pagination with `range`, 
 
 ## 4. Raw SQL
 
-Use `NexBase.sql/2` for JOINs and complex queries. It always returns string-keyed maps.
+Use `NexBase.sql/2` for JOINs and complex queries. On success it returns a list of string-keyed maps.
 
 ```elixir
 # Returns {:ok, [%{"col" => val, ...}]}
@@ -143,6 +148,13 @@ Bind values with `$1`, `$2`, and so on. SQLite also accepts `?` and `?1`. Number
 {:ok, [%{"first" => "b", "second" => "a", "again" => "b"}]} =
   NexBase.sql("SELECT CAST($2 AS text) AS first, CAST($1 AS text) AS second, CAST($2 AS text) AS again", ["a", "b"])
 ```
+
+If SQLite returns values without column names, `sql` returns an error instead
+of dropping values. This can happen for `RETURNING` writes or even reads whose
+text contains uppercase SQL verbs that the driver treats as writes. SQLite
+statements containing `RETURNING` run inside a transaction. Missing metadata
+then rolls back the write and any surrounding transaction, even if the caller
+ignores the error.
 
 Use `NexBase.query/2` for the driver result or `NexBase.query!/2` to raise on errors. Each raw SQL helper accepts an explicit connection as its first argument when called with three arguments.
 

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 These changes are available in source only. Hex packages at version 0.5.1 do not include them.
 
+- Expand Lynx proofs for NexBase transaction decisions, query execution and SQL generation.
+- Handle SQLite column name collisions and upserts that supply only conflict keys.
+- Align generic filter aliases, negated predicates and COUNT projections with the query builder.
+- Roll back SQLite raw RETURNING writes if column names are missing and keep row fetches independent of output format flags.
 - Isolate NexBase connections, preserve numbered SQLite placeholders and roll back transaction callbacks that return errors.
 - Scope NexBase writes to the selected schema, align query builder behavior and expand pagination proofs.
 - Bind safe tuple keys in local ETS state updates to avoid scanning the table.

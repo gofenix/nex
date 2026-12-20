@@ -88,6 +88,12 @@ SQLite also accepts native `?` and `?NNN` parameters.
 
 `sql` returns rows as maps with string keys. `query` wraps the driver result in an `{:ok, result}` or `{:error, reason}` tuple. `query!` raises on failure.
 
+SQLite can report values without column names, especially for `RETURNING`.
+In this case `sql` returns an error instead of discarding values. SQLite
+statements containing `RETURNING` run inside a transaction so that a missing
+column error rolls back the write, including inside a surrounding transaction.
+Use `query` or `query!` to accept raw positional values without column names.
+
 ### Query Builder
 
 | Function | Description | Example |
@@ -111,6 +117,9 @@ SQLite also accepts native `?` and `?NNN` parameters.
 | `single(q)` | Require exactly one row and unwrap it | `\|> NexBase.single()` |
 | `maybe_single(q)` | Unwrap one row or return `nil` for an empty page | `\|> NexBase.maybe_single()` |
 
+For immediate row fetches, `one!` and `maybe_one` keep the query's page and
+filters while ignoring CSV, GeoJSON, EXPLAIN, head-only and count modifiers.
+An empty page raises in `one!` and returns `nil` in `maybe_one`.
 Both helpers reject multiple rows. An unbounded SELECT fetches up to two
 rows to detect a second match. Explicit limits and ranges scope this check.
 For example, `order(:id) |> limit(1) |> single()` requests the first row.

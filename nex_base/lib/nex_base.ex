@@ -101,16 +101,22 @@ defmodule NexBase do
 
   defp parse_select_col(col) do
     case String.split(col, ":", parts: 2) do
-      [name, source] when name != "" and source != "" -> select_alias(name, source)
+      [_, ":" <> _] -> col
+      [name, source] -> select_alias(String.trim(name), String.trim(source))
       [col] -> col
     end
   end
 
+  defp select_alias(name, source) when name == "" or source == "",
+    do: raise(ArgumentError, "A projection alias needs both a name and a source")
+
   defp select_alias(name, source) do
-    if String.contains?(source, "("),
+    if String.contains?(source, "(") and not count_all?(source),
       do: String.replace(source, ~r/\(.*\)$/, ""),
       else: "#{source} AS #{name}"
   end
+
+  defp count_all?(source), do: source in ["count(*)", "COUNT(*)"]
 
   for op <- [:eq, :neq, :gt, :lt, :gte, :lte, :is, :like, :nlike, :ilike, :nilike] do
     @doc "Filter a column using the `#{op}` operator."
@@ -190,27 +196,23 @@ defmodule NexBase do
   end
 
   @doc "Apply a PostgREST-style operator or alias, including `not.<operator>`."
-  def filter(%Query{} = q, _col, :or, group), do: or_filter(q, group)
+  def filter(%Query{} = q, _col, op, group) when op in [:or, "or"], do: or_filter(q, group)
 
-  def filter(%Query{} = q, col, :not, {op, value}) when is_atom(op),
-    do: not_filter(q, col, op, value)
+  def filter(%Query{} = q, col, neg, {op, value})
+      when neg in [:not, "not"] and (is_atom(op) or is_binary(op)),
+      do: not_filter(q, col, op, value)
 
-  def filter(%Query{} = q, col, :not, value), do: not_filter(q, col, :eq, value)
-
-  def filter(%Query{} = q, col, op, value) when is_atom(op),
-    do: append_filter(q, {normalize_operator(op), col, value})
+  def filter(%Query{} = q, col, neg, value) when neg in [:not, "not"],
+    do: not_filter(q, col, :eq, value)
 
   def filter(%Query{} = q, col, "not." <> op, value), do: not_filter(q, col, op, value)
 
-  def filter(%Query{} = q, col, op, value) when is_binary(op),
-    do: filter(q, col, String.to_existing_atom(op), value)
+  def filter(%Query{} = q, col, op, value) when is_atom(op) or is_binary(op),
+    do: append_filter(q, {normalize_operator(op), col, value})
 
   @doc "Negate a filter using a PostgREST-style operator or alias."
-  def not_filter(%Query{} = q, col, op, value) when is_atom(op),
+  def not_filter(%Query{} = q, col, op, value) when is_atom(op) or is_binary(op),
     do: append_not_filter(q, {normalize_operator(op), col, value})
-
-  def not_filter(%Query{} = q, col, op, value) when is_binary(op),
-    do: not_filter(q, col, String.to_existing_atom(op), value)
 
   @doc "Append an OR group, optionally for a referenced table."
   def or_filter(query, filters, opts \\ [])
@@ -256,7 +258,7 @@ defmodule NexBase do
 
   @doc "Supabase `.match(map)` equivalent — multiple eq filters ANDed together."
   def match(%Query{} = query, conditions) when is_map(conditions) do
-    new_filters = Enum.map(conditions, fn {col, val} -> {:eq, col, val} end)
+    new_filters = Enum.map(Map.to_list(conditions), fn {col, val} -> {:eq, col, val} end)
     %{query | filters: query.filters ++ new_filters}
   end
 
@@ -314,11 +316,24 @@ defmodule NexBase do
 
   @doc "Execute raw SQL and return rows as maps with string keys."
   def sql(%Conn{} = conn, sql, params) when is_binary(sql) and is_list(params) do
-    case query(conn, sql, params) do
-      {:ok, %{rows: rows, columns: cols}} when is_list(rows) -> {:ok, rows_to_maps(cols, rows)}
-      {:ok, _} -> {:ok, []}
-      {:error, _} = err -> err
-    end
+    with_repo(conn, fn repo ->
+      statement = normalize_placeholders(sql, conn.adapter)
+
+      fetch = fn ->
+        %{rows: rows, columns: cols} = repo.query!(statement, params)
+        rows_to_maps(cols, rows || [])
+      end
+
+      # Exqlite can return values without column names for DML. Validate the
+      # result before committing, without ever executing the statement twice.
+      if conn.adapter == :sqlite and String.contains?(String.upcase(sql, :ascii), "RETURNING") do
+        repo.transaction(fetch)
+      else
+        {:ok, fetch.()}
+      end
+    end)
+  rescue
+    error -> {:error, error}
   end
 
   for {name, doc} <- [
@@ -411,12 +426,7 @@ defmodule NexBase do
 
       try do
         repo.transaction(
-          fn ->
-            case fun.() do
-              {:error, reason} -> repo.rollback(reason)
-              value -> value
-            end
-          end,
+          fn -> transaction_result(fun.(), &repo.rollback/1) end,
           timeout: Keyword.get(opts, :timeout, 60_000)
         )
       after
@@ -426,6 +436,9 @@ defmodule NexBase do
       end
     end)
   end
+
+  defp transaction_result({:error, reason}, rollback), do: rollback.(reason)
+  defp transaction_result(value, _rollback), do: value
 
   @doc "Execute a query and raise on error."
   def run!(%Query{} = query), do: run(%{query | throw_on_error: false}) |> unwrap_result()
@@ -447,6 +460,10 @@ defmodule NexBase do
       q
       | limit: min(q.limit || 2, 2),
         count: nil,
+        head: false,
+        csv: false,
+        geojson: false,
+        explain_opts: nil,
         single: false,
         maybe_single: false,
         throw_on_error: false
@@ -508,9 +525,9 @@ defmodule NexBase do
     q = if adapter == :sqlite and q.type == :upsert, do: %{q | returning: true}, else: q
     run = fn -> mutation_result(execute_mutation(q, repo, adapter), q) end
 
-    # An ambiguous result must not commit. Heterogeneous inserts can also span
-    # statements when the database supplies defaults for different columns.
-    if (q.returning and (q.single or q.maybe_single)) or
+    # Roll back ambiguous results and SQLite metadata errors after RETURNING.
+    # Inserts with different default columns can span multiple statements.
+    if (q.returning and (adapter == :sqlite or q.single or q.maybe_single)) or
          (is_list(q.data) and length(q.data) > 1) do
       case repo.transaction(fn ->
              case run.() do
@@ -530,7 +547,7 @@ defmodule NexBase do
     do: {0, nil}
 
   defp execute_mutation(%{type: type} = q, repo, adapter) when type in [:insert, :upsert] do
-    rows = Enum.map(List.wrap(q.data), &write_row(&1, q.default_to_null))
+    rows = Enum.map(List.wrap(q.data), &write_row(&1, q.default_to_null, adapter))
     conflict = conflict_target(repo, q, adapter)
 
     # Keep input order when rows omit different keys. SQLite has no per-cell DEFAULT.
@@ -575,7 +592,7 @@ defmodule NexBase do
           end
 
         candidates =
-          "SELECT #{columns} FROM #{table_sql(q)}#{where}#{build_order(q.order_by)} LIMIT #{q.max_affected}"
+          "SELECT #{columns} FROM #{table_sql(q)}#{where}#{build_order(q.order_by)} LIMIT #{Integer.to_string(q.max_affected)}"
 
         "#{base} WHERE #{identity} IN (#{candidates})"
       else
@@ -585,8 +602,15 @@ defmodule NexBase do
     execute_write(repo, q, adapter, sql, bind_params(values, adapter) ++ params)
   end
 
-  defp write_row(row, default_to_null) do
-    normalized = Map.new(row, fn {key, value} -> {to_string(key), value} end)
+  # SQLite folds only ASCII letters in identifiers, even when quoted. PostgreSQL
+  # preserves case in quoted identifiers. Use the same rule for every batch and target.
+  defp write_column(key, adapter) when is_atom(key) or is_binary(key) do
+    name = if is_atom(key), do: Atom.to_string(key), else: key
+    if adapter == :sqlite, do: String.downcase(name, :ascii), else: name
+  end
+
+  defp write_row(row, default_to_null, adapter) do
+    normalized = Map.new(row, fn {key, value} -> {write_column(key, adapter), value} end)
     if map_size(normalized) != map_size(row), do: raise(ArgumentError, "Duplicate write column")
 
     if default_to_null,
@@ -609,12 +633,17 @@ defmodule NexBase do
 
         true ->
           width = length(columns)
+          positions = Enum.with_index(columns, 1)
 
           slots =
             rows
             |> Enum.with_index()
             |> Enum.map_join(", ", fn {_, i} ->
-              row = Enum.map_join(1..width, ", ", &placeholder(i * width + &1, adapter))
+              row =
+                Enum.map_join(positions, ", ", fn {_, j} ->
+                  placeholder(i * width + j, adapter)
+                end)
+
               "(#{row})"
             end)
 
@@ -641,14 +670,14 @@ defmodule NexBase do
                   "Upsert requires a primary key or an explicit :on_conflict target"
 
           keys ->
-            {false, keys}
+            {false, Enum.map(keys, &write_column(&1, adapter))}
         end
 
       [] ->
         raise ArgumentError, "Empty :on_conflict target"
 
       keys ->
-        {ignore, Enum.map(List.wrap(keys), &to_string/1)}
+        {ignore, Enum.map(List.wrap(keys), &write_column(&1, adapter))}
     end
   end
 
@@ -701,7 +730,7 @@ defmodule NexBase do
   defp mutation_sql(%{type: :delete} = q, _adapter), do: {"DELETE FROM #{table_sql(q)}", []}
 
   defp mutation_sql(%{type: :update} = q, adapter) do
-    {cols, values} = q.data |> write_row(true) |> Enum.unzip()
+    {cols, values} = q.data |> write_row(true, adapter) |> Map.to_list() |> Enum.unzip()
 
     set =
       cols
@@ -797,12 +826,13 @@ defmodule NexBase do
   defp select_page(%{head: true}, _adapter), do: ""
 
   defp select_page(%{limit: nil, offset: offset}, :sqlite) when is_integer(offset),
-    do: " LIMIT -1 OFFSET #{offset}"
+    do: " LIMIT -1 OFFSET " <> Integer.to_string(offset)
 
   defp select_page(q, _adapter),
     do: pagination_clause("LIMIT", q.limit) <> pagination_clause("OFFSET", q.offset)
 
-  defp pagination_clause(name, value), do: if(value, do: " #{name} #{value}", else: "")
+  defp pagination_clause(_name, nil), do: ""
+  defp pagination_clause(name, value), do: " " <> name <> " " <> Integer.to_string(value)
 
   defp explain_prefix(nil), do: ""
 
@@ -815,7 +845,17 @@ defmodule NexBase do
   defp select_columns(fields, quote_field \\ &quote_select_field/1),
     do: if(fields == [], do: "*", else: Enum.map_join(fields, ", ", quote_field))
 
-  defp rows_to_maps(cols, rows), do: Enum.map(rows, &Map.new(Enum.zip(cols, &1)))
+  defp rows_to_maps(cols, rows), do: Enum.map(rows, &row_to_map(cols, &1))
+
+  defp row_to_map(cols, row) when length(cols) == length(row),
+    do: :maps.from_list(:lists.zip(cols, row))
+
+  defp row_to_map(_, _),
+    do:
+      raise(
+        ArgumentError,
+        "Result column count differs from row width. Use query/3 for raw values."
+      )
 
   defp select_result(q, rows, cols, source, repo, adapter) do
     cond do
@@ -849,27 +889,30 @@ defmodule NexBase do
   defp csv_escape(nil), do: ""
 
   defp csv_escape(val) when is_binary(val) do
-    if String.contains?(val, [",", "\"", "\n", "\r"]),
-      do: ~s("#{String.replace(val, "\"", "\"\"")}"),
-      else: val
+    if String.contains?(val, [",", "\"", "\n", "\r"]) do
+      escaped = :binary.split(val, "\"", [:global]) |> Enum.join("\"\"")
+      "\"" <> escaped <> "\""
+    else
+      val
+    end
   end
 
   defp csv_escape(val), do: to_string(val)
 
   defp rows_to_geojson(keys, rows) do
-    idx = Enum.find_index(keys, &(&1 in ["geometry", "geom", "geom_geojson"]))
-    geom_key = if idx, do: Enum.at(keys, idx)
+    geom_key = Enum.find(keys, &(&1 in ["geometry", "geom", "geom_geojson"]))
 
     features =
       for row <- rows do
-        geometry = if idx, do: Enum.at(row, idx)
+        {geometry, props} = Map.pop(row_to_map(keys, row), geom_key)
         geometry = if is_binary(geometry), do: Jason.decode!(geometry), else: geometry
-        props = Map.new(Enum.reject(Enum.zip(keys, row), fn {key, _} -> key == geom_key end))
         %{"type" => "Feature", "geometry" => geometry, "properties" => props}
       end
 
     %{"type" => "FeatureCollection", "features" => features}
   end
+
+  defp handle_single({:error, _} = error, _q), do: error
 
   defp handle_single(result, %{single: single, maybe_single: maybe}) when single or maybe do
     rows =
@@ -989,10 +1032,9 @@ defmodule NexBase do
     end
   end
 
-  defp filter_to_sql({:is, col, :unknown}, idx, :sqlite),
-    do: filter_to_sql({:is, col, nil}, idx, :sqlite)
-
   defp filter_to_sql({:is, col, val}, idx, adapter) do
+    val = if adapter == :sqlite and val == :unknown, do: nil, else: val
+
     case Map.fetch(
            %{
              nil => "NULL",
@@ -1004,29 +1046,35 @@ defmodule NexBase do
            val
          ) do
       {:ok, literal} -> {"#{quote_ident(col)} IS #{literal}", [], idx}
-      :error -> filter_to_sql({:eq, col, val}, idx, adapter)
+      :error -> comparison_sql(:eq, col, val, idx, adapter)
     end
   end
 
   defp filter_to_sql({:in, _col, []}, idx, _adapter), do: {"1 = 0", [], idx}
 
   defp filter_to_sql({:in, col, values}, idx, adapter) do
-    slots = Enum.map_join(0..(length(values) - 1), ", ", &placeholder(idx + &1, adapter))
-    {"#{quote_ident(col)} IN (#{slots})", values, idx + length(values)}
+    {slots, next} =
+      Enum.map_reduce(values, idx, fn _, i -> {placeholder(i, adapter), i + 1} end)
+
+    {"#{quote_ident(col)} IN (#{Enum.join(slots, ", ")})", values, next}
   end
 
-  defp filter_to_sql({op, {col, _config}, text}, idx, :sqlite) when op in @search_names,
-    do: filter_to_sql({:like, col, "%#{text}%"}, idx, :sqlite)
+  # Generic filter/4 stores a bare column. Typed builders carry the configuration too.
+  defp filter_to_sql({op, field, text}, idx, adapter) when op in @search_names do
+    {col, config} = if is_tuple(field), do: field, else: {field, "english"}
 
-  defp filter_to_sql({op, {col, config}, text}, idx, _) when op in @search_names do
-    # Bind both configuration and search text. Only the static function name becomes SQL.
-    func = Keyword.fetch!(@search_ops, op)
-    config_slot = "$#{idx}::text::regconfig"
+    if adapter == :sqlite do
+      comparison_sql(:like, col, "%#{text}%", idx, adapter)
+    else
+      func = Keyword.fetch!(@search_ops, op)
+      config_slot = placeholder(idx, adapter) <> "::text::regconfig"
+      query_slot = placeholder(idx + 1, adapter)
 
-    sql =
-      "to_tsvector(#{config_slot}, #{quote_ident(col)}) @@ #{func}(#{config_slot}, $#{idx + 1})"
+      sql =
+        "to_tsvector(#{config_slot}, #{quote_ident(col)}) @@ #{func}(#{config_slot}, #{query_slot})"
 
-    {sql, [config, text], idx + 2}
+      {sql, [config, text], idx + 2}
+    end
   end
 
   defp filter_to_sql({:cs, _col, []}, idx, :sqlite), do: {"1 = 1", [], idx}
@@ -1037,7 +1085,10 @@ defmodule NexBase do
     {"(" <> Enum.join(clauses, " AND ") <> ")", Enum.reverse(params), next_idx}
   end
 
-  defp filter_to_sql({op, col, val}, idx, adapter) do
+  defp filter_to_sql({op, col, val}, idx, adapter),
+    do: comparison_sql(op, col, val, idx, adapter)
+
+  defp comparison_sql(op, col, val, idx, adapter) do
     sql_op =
       if adapter == :sqlite,
         do: Map.get(@sqlite_ops, op) || sql_operator(op),
@@ -1053,13 +1104,17 @@ defmodule NexBase do
   end
 
   defp placeholder(_idx, :sqlite), do: "?"
-  defp placeholder(idx, _), do: "$#{idx}"
+  defp placeholder(idx, _), do: "$" <> Integer.to_string(idx)
 
   defp build_order([]), do: ""
   defp build_order(order), do: " ORDER BY " <> Enum.map_join(order, ", ", &order_field/1)
   defp order_field({clause, referenced_table: _}), do: order_field(clause)
-  defp order_field({dir, col}), do: "#{quote_ident(col)} #{direction_sql(dir)}"
-  defp order_field({dir, col, opts}), do: order_field({dir, col}) <> nulls_sql(opts)
+  defp order_field({dir, col}), do: sort_column(dir, col)
+  defp order_field({dir, col, opts}), do: sort_column(dir, col) <> nulls_sql(opts)
+  defp sort_column(dir, col), do: "#{quote_ident(col)} #{direction_sql(dir)}"
+
+  defp direction_sql(:asc), do: "ASC"
+  defp direction_sql(:desc), do: "DESC"
 
   defp direction_sql(dir) do
     dir = dir |> Atom.to_string() |> String.downcase()
@@ -1083,13 +1138,17 @@ defmodule NexBase do
     )(*SKIP)(*F) | \$(\d+)(?![\w$\x80-\xff])
     """xs
 
-    Regex.replace(slots, sql, "?\\1")
+    Regex.replace(slots, sql, fn _, index -> "?" <> index end)
   end
 
   defp normalize_placeholders(sql, _), do: sql
 
   defp quote_ident(ident) when is_atom(ident), do: quote_ident(Atom.to_string(ident))
-  defp quote_ident(ident) when is_binary(ident), do: ~s("#{String.replace(ident, "\"", "\"\"")}")
+
+  defp quote_ident(ident) when is_binary(ident) do
+    escaped = :binary.split(ident, "\"", [:global]) |> Enum.join("\"\"")
+    "\"" <> escaped <> "\""
+  end
 
   defp split_alias(col) when is_atom(col), do: [Atom.to_string(col)]
   defp split_alias(col), do: col |> String.split(" AS ", parts: 2) |> Enum.map(&String.trim/1)
@@ -1100,9 +1159,14 @@ defmodule NexBase do
   defp quote_select_field(col) when is_atom(col), do: quote_ident(col)
 
   defp quote_select_field(col) when is_binary(col) do
-    if String.contains?(col, " AS ") or Regex.match?(~r/^[A-Za-z_][A-Za-z0-9_\.]*$/, col),
-      do: quote_returning_field(col),
-      else: col
+    case split_alias(col) do
+      [source, label] ->
+        field = if count_all?(source), do: source, else: quote_ident(source)
+        field <> " AS " <> quote_ident(label)
+
+      [_] ->
+        if Regex.match?(~r/^[A-Za-z_][A-Za-z0-9_\.]*$/, col), do: quote_ident(col), else: col
+    end
   end
 
   @aliases %{
@@ -1118,6 +1182,7 @@ defmodule NexBase do
     not_ilike: :nilike,
     contains: :cs,
     contained_in: :cd,
+    contained_by: :cd,
     containedBy: :cd,
     overlaps: :ov,
     strictly_left: :sl,
@@ -1131,5 +1196,8 @@ defmodule NexBase do
     plain_full_text_search: :plfts,
     web_search: :wfts
   }
-  defp normalize_operator(op), do: Map.get(@aliases, op, op)
+  defp normalize_operator(op) do
+    op = if is_binary(op), do: String.to_existing_atom(op), else: op
+    Map.get(@aliases, op, op)
+  end
 end

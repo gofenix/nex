@@ -13,7 +13,7 @@ case "${1:-}" in
     "$root/scripts/prove.sh"
     exec "$root/scripts/prove.sh" --negative
     ;;
-  --negative) negative=true; set -- proof/negative/head.exs proof/negative/refresh.exs proof/negative/limit.exs ;;
+  --negative) negative=true; set -- proof/negative/head.exs proof/negative/refresh.exs proof/negative/limit.exs proof/negative/range.exs ;;
   "") set -- proof/*.exs ;;
 esac
 
@@ -56,16 +56,19 @@ trap 'rm -f "$log"' EXIT
 if "$negative"; then
   result=0
   verify "$@" 2>&1 | tee "$log" || result=$?
-  if [[ $result != 2 ]] || ! grep -Fq 'proof for law head_is_action() failed' "$log" ||
-     ! grep -Fq 'is not definitionally equal to the right-hand side' "$log" ||
+  rejected_law() {
+    grep -FA5 "proof for law $1() failed" "$log" |
+      grep -F 'is not definitionally equal to the right-hand side' >/dev/null
+  }
+  if [[ $result != 2 ]] || ! rejected_law head_is_action || ! rejected_law dropped_filter ||
      ! grep -Fq 'proof for law concurrent_refresh() failed' "$log" ||
      ! grep -Fq 'proof for law over_admit() failed' "$log" ||
      [[ $(grep -Fc 'Found a schedule where the program returns false:' "$log") != 2 ]] ||
-     ! grep -Fq 'Result: 0/3 passed' "$log"; then
-    echo 'Expected the false head law and both concurrency mutations to fail' >&2
+     ! grep -Fq 'Result: 0/4 passed' "$log"; then
+    echo 'Expected rejection of the head and pagination laws and both concurrency mutations' >&2
     exit 1
   fi
-  echo 'Negative controls passed. All three failures matched the expected diagnostics.'
+  echo 'Negative controls passed. All four failures matched the expected diagnostics.'
 else
   verify "$@" 2>&1 | tee "$log"
   # ExUnit counts groups. Lynx prints one timing line per checked theorem.
