@@ -1,7 +1,11 @@
 #!/bin/bash
-# Initialize project_stats with current data
+set -eu
 
-PGPASSWORD=hanwuji.2012 psql -h aws-0-us-west-1.pooler.supabase.com -p 5432 -U postgres.lkgesolebdfrrtuuivbm -d postgres << 'EOF'
+: "${PGHOST:?Set PGHOST explicitly}"
+: "${PGUSER:?Set PGUSER explicitly}"
+: "${PGDATABASE:?Set PGDATABASE explicitly}"
+
+psql -X -v ON_ERROR_STOP=1 << 'EOF'
 -- Insert today's snapshot
 INSERT INTO bestofex_project_stats (project_id, stars, recorded_at)
 SELECT id, stars, CURRENT_DATE

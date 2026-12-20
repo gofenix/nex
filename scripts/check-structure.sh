@@ -9,6 +9,12 @@ fail() {
   exit 1
 }
 
+for script in "$ROOT_DIR"/showcase/bestof_ex/priv/repo/*.sh; do
+  if grep -qiE '(^|[^[:alnum:]_])PGPASSWORD[[:space:]]*=|postgres(ql)?://[^/@[:space:]]*:[^/@[:space:]]+@' "$script"; then
+    fail "embedded database credentials in ${script##*/}"
+  fi
+done
+
 for path in ".sisyphus" "e2e" "examples/agent_demo"; do
   if [ -e "$ROOT_DIR/$path" ]; then
     fail "forbidden path exists: $path"

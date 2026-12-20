@@ -1,7 +1,11 @@
 #!/bin/bash
+set -eu
 
-# Import projects
-PGPASSWORD=hanwuji.2012 psql -h aws-0-us-west-1.pooler.supabase.com -p 5432 -U postgres.lkgesolebdfrrtuuivbm -d postgres << 'EOF'
+: "${PGHOST:?Set PGHOST explicitly}"
+: "${PGUSER:?Set PGUSER explicitly}"
+: "${PGDATABASE:?Set PGDATABASE explicitly}"
+
+psql -X -v ON_ERROR_STOP=1 << 'EOF'
 INSERT INTO projects (name, full_name, description, repo_url, homepage_url, avatar_url, stars, open_issues, pushed_at, license) VALUES
 ('elixir', 'elixir-lang/elixir', 'Elixir is a dynamic, functional language for building scalable and maintainable applications', 'https://github.com/elixir-lang/elixir', 'https://elixir-lang.org/', 'https://avatars.githubusercontent.com/u/1481354?v=4', 26355, 28, '2026-02-09T11:49:54', 'Apache-2.0'),
 ('analytics', 'plausible/analytics', 'Simple, open source, lightweight and privacy-friendly web analytics alternative to Google Analytics.', 'https://github.com/plausible/analytics', 'https://plausible.io', 'https://avatars.githubusercontent.com/u/54802774?v=4', 24203, 52, '2026-02-10T14:57:37', 'AGPL-3.0'),

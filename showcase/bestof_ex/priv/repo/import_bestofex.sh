@@ -1,7 +1,11 @@
 #!/bin/bash
+set -eu
 
-# Import projects with bestofex_ prefix
-PGPASSWORD=hanwuji.2012 psql -h aws-0-us-west-1.pooler.supabase.com -p 5432 -U postgres.lkgesolebdfrrtuuivbm -d postgres << 'EOF'
+: "${PGHOST:?Set PGHOST explicitly}"
+: "${PGUSER:?Set PGUSER explicitly}"
+: "${PGDATABASE:?Set PGDATABASE explicitly}"
+
+psql -X -v ON_ERROR_STOP=1 << 'EOF'
 INSERT INTO bestofex_projects (name, full_name, description, repo_url, homepage_url, avatar_url, stars, open_issues, pushed_at, license) VALUES
 ('test', 'test/test', 'test desc', 'https://github.com/test/test', NULL, NULL, 100, 0, NULL, NULL),
 ('elixir', 'elixir-lang/elixir', 'Elixir is a dynamic, functional language for building scalable and maintainable applications', 'https://github.com/elixir-lang/elixir', 'https://elixir-lang.org/', 'https://avatars.githubusercontent.com/u/1481354?v=4', 26355, 28, '2026-02-09T11:49:54', 'Apache-2.0'),

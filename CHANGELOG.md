@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 These changes are available in source only. Hex packages at version 0.5.1 do not include them.
 
+- Require explicit PostgreSQL connection settings for the legacy Best of Elixir import scripts and stop on SQL errors.
 - Expand Lynx proofs for NexBase transaction decisions, query execution and SQL generation.
 - Handle SQLite column name collisions and upserts that supply only conflict keys.
 - Align generic filter aliases, negated predicates and COUNT projections with the query builder.

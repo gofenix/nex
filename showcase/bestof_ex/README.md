@@ -21,6 +21,23 @@ Open [the home page](http://localhost:4000) and search for Phoenix on [the proje
 
 The scheduler attempts a GitHub star update after one minute and a full sync after five minutes. The initial sample data requires no GitHub credentials.
 
+## Legacy PostgreSQL imports
+
+The application uses `DATABASE_URL`. The standalone scripts
+`priv/repo/import.sh`, `priv/repo/import_bestofex.sh` and
+`priv/repo/init_stats.sh` invoke `psql` directly and ignore `DATABASE_URL`.
+Skip them for the SQLite demo and tests.
+
+Export nonempty `PGHOST`, `PGUSER` and `PGDATABASE` for the intended
+PostgreSQL target. Set `PGPORT` when a custom port is required. For password
+authentication, use the standard `~/.pgpass` file or set `PGPASSFILE` to
+a private password file with mode `0600`. Keep credentials out of scripts
+and command arguments.
+
+Review the SQL and confirm the target before running a script. Each script
+skips the psql startup file and stops on the first SQL error. Earlier
+statements may already have committed.
+
 ## Run the tests
 
 From this directory, run `mix test`. The HTTP test starts a server on port 4216 and prepares its own SQLite database under `tmp/test_artifacts/`. It checks rankings, project search, tag filters, detail routes, and missing records.
