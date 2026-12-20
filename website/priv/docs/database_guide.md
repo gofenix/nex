@@ -22,7 +22,7 @@ defmodule MyApp.Application do
 
   def start(_type, _args) do
     Nex.Env.init()
-    conn = NexBase.init(url: Nex.Env.get(:database_url), ssl: true)
+    conn = NexBase.init(url: Nex.Env.get(:database_url))
 
     children = [{NexBase.Repo, conn}]
     Supervisor.start_link(children, strategy: :one_for_one, name: MyApp.Supervisor)
@@ -32,14 +32,14 @@ end
 
 Your `.env` file:
 ```bash
-DATABASE_URL=postgresql://user:pass@host:5432/mydb
+DATABASE_URL=postgresql://user:pass@localhost:5432/mydb
 ```
 
 For SQLite, add `{:ecto_sqlite3, "~> 0.17"}` to the dependency list, create the data directory and use `DATABASE_URL=sqlite://data/mydb.db`. The project in `examples/notes` creates its own database and tables on startup. The [online demo](/examples/notes) keeps edits in memory.
 
 ## 3. Query Builder
 
-The query builder uses a fluent pipe-based API. Use `select()` after a write to request the affected rows. Use `single()` to unwrap a single result.
+Use `NexBase.from("users")` for the default connection or `NexBase.from(conn, "users")` for a specific database. A SELECT returns a list of string-keyed maps, even when the column list uses atoms. Use `single()` to require one row or `maybe_single()` to allow zero rows and return `nil`. Both reject multiple rows in the requested page.
 
 ### SELECT
 
@@ -60,16 +60,33 @@ The query builder uses a fluent pipe-based API. Use `select()` after a write to 
   |> NexBase.single()
   |> NexBase.run()
 
-# Select specific columns (returns atom-keyed maps)
+# Select specific columns and read a field with row["email"]
 {:ok, rows} = NexBase.from("users")
   |> NexBase.select([:id, :name, :email])
   |> NexBase.run()
 ```
 
-### INSERT
+### Pagination
+
+`range(first, last)` uses zero-based, inclusive bounds. Choose a stable ordering with a unique tie-breaker. An exact count includes every filtered row before pagination.
 
 ```elixir
-{:ok, [new_user]} = NexBase.from("users")
+{:ok, page, total} =
+  NexBase.from("users")
+  |> NexBase.eq(:active, true)
+  |> NexBase.order(:created_at, :desc)
+  |> NexBase.order(:id, :asc)
+  |> NexBase.range(20, 39)
+  |> NexBase.count(:exact)
+  |> NexBase.run()
+```
+
+### INSERT
+
+A write returns `{:ok, %{count: n}}`. Call `select()` **after** the write builder to request returned rows. A nonempty result then includes `data`, a list of maps. Returned columns use existing atom keys when available and otherwise keep their string names. An empty result normally has only `count: 0`. Add `single()` or `maybe_single()` after `select()` to apply cardinality checks and unwrap the row.
+
+```elixir
+{:ok, %{count: 1, data: [new_user]}} = NexBase.from("users")
   |> NexBase.insert(%{name: "Alice", email: "alice@example.com"})
   |> NexBase.select()
   |> NexBase.run()
@@ -78,7 +95,7 @@ The query builder uses a fluent pipe-based API. Use `select()` after a write to 
 ### UPDATE
 
 ```elixir
-{:ok, [updated]} = NexBase.from("users")
+{:ok, %{count: 1, data: [updated]}} = NexBase.from("users")
   |> NexBase.eq(:id, id)
   |> NexBase.update(%{name: "Bob"})
   |> NexBase.select()
@@ -93,6 +110,8 @@ The query builder uses a fluent pipe-based API. Use `select()` after a write to 
   |> NexBase.delete()
   |> NexBase.run()
 ```
+
+Use `max_affected(n)` to cap an UPDATE or DELETE. Read pagination with `range`, `limit` or `offset` does not restrict which rows a write changes. Always filter writes explicitly.
 
 ### IN queries
 
@@ -118,31 +137,32 @@ Use `NexBase.sql/2` for JOINs and complex queries. It always returns string-keye
 """, [10])
 ```
 
-> **Always use parameterized queries** (`$1`, `$2`, ...). Never interpolate user input directly into SQL strings.
-
-## 5. Key Differences: Query Builder vs Raw SQL
-
-| | Query Builder | Raw SQL |
-|---|---|---|
-| **Key type** | Atom keys (with `select/2`) or string keys | Always string keys |
-| **Use case** | Simple CRUD | JOINs, aggregates, complex filters |
-| **Returns** | `{:ok, rows}` | `{:ok, rows}` |
-
-## 6. Anti-Patterns
+Bind values with `$1`, `$2`, and so on. SQLite also accepts `?` and `?1`. Numbered placeholders can repeat or appear out of order. Text inside quotes and comments stays literal. Do not interpolate user input into SQL. Choose table and column names from a trusted list.
 
 ```elixir
-# WRONG — do not create a custom Repo
-defmodule MyApp.Repo do
-  use Ecto.Repo, otp_app: :my_app, adapter: Ecto.Adapters.Postgres
-end
-
-# WRONG — SQL injection risk
-NexBase.sql("SELECT * FROM users WHERE name = '#{name}'", [])
-
-# WRONG — manually zipping rows and columns
-{:ok, %{rows: rows, columns: cols}} = NexBase.query(sql, [])
-Enum.map(rows, fn row -> Enum.zip(cols, row) |> Map.new() end)
-
-# RIGHT — NexBase.sql/2 returns maps directly
-{:ok, rows} = NexBase.sql("SELECT * FROM users WHERE name = $1", [name])
+{:ok, [%{"first" => "b", "second" => "a", "again" => "b"}]} =
+  NexBase.sql("SELECT CAST($2 AS text) AS first, CAST($1 AS text) AS second, CAST($2 AS text) AS again", ["a", "b"])
 ```
+
+Use `NexBase.query/2` for the driver result or `NexBase.query!/2` to raise on errors. Each raw SQL helper accepts an explicit connection as its first argument when called with three arguments.
+
+## 5. Transactions
+
+Pass a zero-argument function to `NexBase.transaction/2`. Returning `{:error, reason}` rolls back the writes and returns the error. Exceptions roll back and propagate. Every other return value commits as `{:ok, value}`, so return a plain value to avoid wrapping a success tuple twice.
+
+```elixir
+NexBase.transaction(fn ->
+  with {:ok, %{count: 1}} <-
+         NexBase.from("users")
+         |> NexBase.eq(:id, user_id)
+         |> NexBase.update(%{active: true})
+         |> NexBase.run() do
+    :activated
+  else
+    {:ok, _} -> {:error, :not_found}
+    {:error, reason} -> {:error, reason}
+  end
+end, conn: conn)
+```
+
+Calls in the same process inherit the transaction's connection unless you pass another connection explicitly. An explicit write to another database is outside this transaction. To preview one query and discard its changes, use `NexBase.rollback/1` before `NexBase.run/1`.

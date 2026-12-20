@@ -19,7 +19,7 @@ defmodule NexDatabaseProofTest do
       {name, _, _} when name in [:handle_single, :cardinality_error, :mutation_result] ->
         Code.eval_quoted(form, [], __ENV__)
 
-      {:count_sql, _, [_, _, _, :sqlite]} ->
+      {:count_sql, _, [_, _, _, adapter]} when adapter in [:sqlite, :postgres] ->
         Code.eval_quoted(form, [], __ENV__)
 
       {:placeholder, _, [_, :sqlite]} ->
@@ -54,6 +54,22 @@ defmodule NexDatabaseProofTest do
       change Erlang.erlang.«=:=/2» (.tuple #[_, params]) (.tuple #[_, params]) = _
       apply same
       """
+    )
+
+    law(postgres_count(params, table),
+      ensures:
+        count_sql(:exact, {"tenant.items", " WHERE id = $1", params}, table, :postgres) ===
+          {"SELECT COUNT(*) FROM tenant.items WHERE id = $1", params},
+      proof: ~LEAN"apply Erlang.erlang.«=:=/2_self»"
+    )
+
+    law(postgres_estimates(params, table),
+      ensures:
+        {count_sql(:planned, {"tenant.items", " WHERE id = $1", params}, table, :postgres),
+         count_sql(:estimated, {"tenant.items", " WHERE id = $1", params}, table, :postgres)} ===
+          {{"EXPLAIN (FORMAT JSON) SELECT * FROM tenant.items WHERE id = $1", params},
+           {"EXPLAIN (FORMAT JSON) SELECT * FROM tenant.items WHERE id = $1", params}},
+      proof: ~LEAN"apply Erlang.erlang.«=:=/2_self»"
     )
 
     law(empty_membership(col, idx, adapter),
@@ -154,6 +170,19 @@ defmodule NexDatabaseProofTest do
       change Erlang.erlang.«=:=/2» result result = _
       simp
       """
+    )
+
+    law(required_returning(count),
+      ensures:
+        elem(mutation_result({count, []}, NexBase.single(%Query{returning: true})), 0) === :error,
+      proof: ~LEAN"rfl"
+    )
+
+    law(optional_returning(count),
+      ensures:
+        mutation_result({count, []}, NexBase.maybe_single(%Query{returning: true, count: :exact})) ===
+          {:ok, nil, count},
+      proof: ~LEAN"apply Erlang.erlang.«=:=/2_self»"
     )
 
     law(both_empty(count),

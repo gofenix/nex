@@ -20,17 +20,21 @@ or run a repository, transaction, driver, or SQL engine.
   limit, offset and adapter. SQLite uses `?` at every placeholder index.
 - For the fixed source `items WHERE id = ?`, SQLite count generation emits
   `SELECT COUNT(*) FROM items WHERE id = ?` and preserves the supplied
-  parameters for every count mode and separate table argument.
+  parameters for every count mode and separate table argument. PostgreSQL
+  uses an exact count for `:exact` and a JSON explain plan for `:planned`
+  and `:estimated`. These cases use a fixed qualified source and predicate,
+  with arbitrary parameters and separate table arguments.
 
 ## Results
 
 - With returning disabled and exact count requested, every driver count
   appears both in the result map and as the third tuple element, independently
   of the column names.
-- An empty mutation row list becomes a count-only map. Even with `single/1`,
-  this yields `{:ok, %{count: count}}`. In contrast, a result map containing
-  `data: []` reaches the empty-list check and fails when both single-row
-  flags are enabled. The distinction is observable in the current code.
+- With returning disabled, the empty list case produces a count-only map
+  even when `single/1` is set. With returning enabled, an empty row list
+  yields an error under `single/1` and `{:ok, nil, count}` under
+  `maybe_single/1` with an exact count. If both flags are set, an empty
+  data list fails the required-single check.
 - Given a data map with one row, required-single extracts that row and
   preserves the total. With two rows, optional-single returns an error.
   These laws start at the cardinality helper and assume the supplied map

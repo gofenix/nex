@@ -1,5 +1,5 @@
 defmodule NexBase.RepoTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   setup do
     Application.delete_env(:nex_base, :default_conn)

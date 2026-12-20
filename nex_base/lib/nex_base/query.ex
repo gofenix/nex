@@ -1,11 +1,12 @@
 defmodule NexBase.Query do
   @moduledoc "Intermediate state of a NexBase query."
 
-  @type filter :: {atom(), atom(), term()}
-  @type order_clause :: {:asc | :desc, atom()} | {:asc | :desc, atom(), keyword()}
+  @type column :: atom() | String.t()
+  @type filter :: {atom(), column() | {column(), String.t()}, term()}
+  @type order_clause :: {:asc | :desc, column()} | {:asc | :desc, column(), keyword()}
 
   @type upsert_opts :: [
-          on_conflict: atom() | [atom()],
+          on_conflict: column() | [column()],
           ignore_duplicates: boolean(),
           default_to_null: boolean()
         ]
@@ -23,7 +24,7 @@ defmodule NexBase.Query do
           table: String.t() | nil,
           conn: NexBase.Conn.t() | nil,
           schema: String.t() | nil,
-          select: [atom() | String.t()],
+          select: [column()],
           filters: [filter()],
           or_filters: [[filter()] | {[filter()], referenced_table: String.t()}],
           not_filters: [filter()],

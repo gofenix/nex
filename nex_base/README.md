@@ -51,9 +51,36 @@ The first connection becomes the default. To use multiple databases, initialize 
 - `pool_size` defaults to 10. Use `start: true` for stand-alone scripts.
 - The PostgreSQL option `ssl: true` sets `verify: :verify_none`. It provides encryption without verifying the server certificate.
 
+## Transactions
+
+`NexBase.transaction/2` uses the default database unless you pass `conn: conn`.
+During the callback, queries and nested transactions in the same process use
+that connection. An explicit different connection runs independently.
+The previous connection is restored on exit.
+
+```elixir
+NexBase.transaction(fn ->
+  with {:ok, %{num_rows: 1}} <- NexBase.query("UPDATE notes SET archived = TRUE WHERE id = $1", [id]),
+       {:ok, _} <- NexBase.query("INSERT INTO audit (note_id) VALUES ($1)", [id]) do
+    :archived
+  else
+    {:ok, _} -> {:error, :not_found}
+    {:error, _} = error -> error
+  end
+end, conn: conn)
+```
+
+Returning `{:error, reason}` rolls back the transaction and returns that tuple.
+Exceptions roll back and propagate. Every other return value commits and is
+wrapped in `{:ok, value}`, including a callback that returns its own success tuple.
+The example returns `{:ok, :archived}` on success.
+
 ## Raw SQL
 
-Pass values separately. SQLite accepts `?` parameters and PostgreSQL accepts numbered placeholders like `$1`.
+Pass values separately. Both adapters accept numbered placeholders such as `$1`.
+SQLite translates these to `?1`, leaving quoted text, identifiers and comments
+intact. For example, `SELECT $2, $1, $1` with `[10, 20]` returns `[20, 10, 10]`.
+SQLite also accepts native `?` and `?NNN` parameters.
 
 ```elixir
 {:ok, rows} = NexBase.sql("SELECT title FROM notes WHERE id = ?", [1])
@@ -88,7 +115,10 @@ Both helpers reject multiple rows. An unbounded SELECT fetches up to two
 rows to detect a second match. Explicit limits and ranges scope this check.
 For example, `order(:id) |> limit(1) |> single()` requests the first row.
 A counted result keeps the total before pagination, even on an empty page.
-SQLite uses an exact count for all count modes.
+SQLite uses an exact count for all count modes. PostgreSQL uses `COUNT(*)`
+for `:exact`. Both `:planned` and `:estimated` use the top-level row estimate
+from `EXPLAIN (FORMAT JSON)` with the same schema and filters. Estimates depend
+on planner statistics. A failed count returns an error.
 
 ### Mutations
 
@@ -99,8 +129,25 @@ SQLite uses an exact count for all count modes.
 | `delete(q)` | Delete matching rows | `\|> NexBase.delete()` |
 | `upsert(q, data)` | Insert or replace | `\|> NexBase.upsert(%{id: 1, name: "Alice"})` |
 
+Upserts use the table's primary key by default. Pass `on_conflict` to target a
+different unique key. With `ignore_duplicates: true` and no explicit target,
+the database skips rows that violate any unique constraint.
+
 `max_affected(n)` caps UPDATE and DELETE at `n` matching rows, including
-when returning rows. SQLite requires an accessible rowid for this cap.
+when returning rows. Use `order` with the cap to choose which matches to affect.
+SQLite requires an accessible rowid for this cap. `limit`, `offset` and `range`
+apply to SELECT only. **They do not limit writes.**
+
+Writes normally return `{:ok, %{count: n}}`. Chain `select` after the mutation
+to include returned rows in `%{count: n, data: rows}`. SQLite upserts also
+return rows by default. Zero affected rows give `%{count: 0}`. Returned column
+names use existing atoms where available and strings otherwise. SELECT results
+always use string keys. With `count`, the affected count is also the third
+element of the success tuple.
+
+On writes with RETURNING, `single` unwraps one row and rejects zero rows.
+`maybe_single` returns `nil` for zero rows. Both roll back on multiple returned
+rows. An empty input list is a no-op with count zero.
 
 ### Execution
 

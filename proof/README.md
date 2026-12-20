@@ -52,7 +52,7 @@ The first negative control deliberately claims that `:head` is a page action. Th
 
 ## How to read results
 
-The positive suite contains 382 laws in 101 groups across 25 files. Of these, 335 range over variables. The 47 zero-argument laws include 26 fixed examples and 21 finite scenarios checked with `lynx_check`. The script prints the law count for each successful positive run. Variables can range over just one field in an otherwise fixed input. A law with variables does not imply full coverage of the API. Lynx flags fixed examples, and Elixir can flag unused clauses and constant conditions when the route proofs call extracted code on a restricted input domain.
+The positive suite contains 393 laws in 103 groups across 26 files. Of these, 346 range over variables. The 47 zero-argument laws include 26 fixed examples and 21 finite scenarios checked with `lynx_check`. The script prints the law count for each successful positive run. Variables can range over just one field in an otherwise fixed input. A law with variables does not imply full coverage of the API. Lynx flags fixed examples, and Elixir can flag unused clauses and constant conditions when the route proofs call extracted code on a restricted input domain.
 
 For each requested positive file the runner parses the Elixir AST and counts explicit `law` and `laws` declarations. It expands the literal-list loop used by `base.exs` when counting generated laws. The total must agree with Lean's timing lines and ExUnit's single passing group summary. This detects missing runs and count mismatches. It does not match individual theorem names or evaluate arbitrary metaprogramming. Update the counting rule if a new generator uses a different shape.
 
@@ -92,7 +92,7 @@ This index groups all 65 Elixir source files under the three package `lib/` dire
 
 | Files in remaining packages | Scope |
 | --- | --- |
-| `nex_base/lib/nex_base`, `nex_base/lib/nex_base/{conn,query}` | [Selected operations on query and connection data](base.md), [query composition](composition.md) and [SQL fragments, cardinality and rollback results](database.md) |
+| `nex_base/lib/nex_base`, `nex_base/lib/nex_base/{conn,query}` | [Selected operations on query and connection data](base.md), [query composition](composition.md), [pagination and write scope](query_scope.md) and [SQL fragments, cardinality and rollback results](database.md) |
 | `nex_base/lib/nex_base/repo` | [Child specification identity](composition.md). Supervisor startup remains outside the proofs. |
 | `nex_base/lib/nex_base/repo/{postgres,sqlite}` | [Configuration precedence and keyword merging](boundaries.md) with a source check for SQLite delegation. No Ecto startup, SQL execution or transactions. |
 | `installer/lib/nex/new/{legacy,options}` | [Starter selection](misc.md) and [local requirements and command choices](tooling.md) |

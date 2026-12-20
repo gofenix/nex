@@ -1,10 +1,7 @@
 defmodule NexBase do
   @moduledoc "A Supabase-inspired query builder for PostgreSQL and SQLite."
 
-  alias Ecto.Adapters.SQL
   alias NexBase.{Conn, Query}
-  import Ecto.Query, only: [dynamic: 1, dynamic: 2, where: 2]
-  require Ecto.Query
 
   @doc "Configure a repo with `:url`, `:ssl`, `:pool_size`, or `:start` to start it immediately."
   def init(opts \\ []) do
@@ -16,10 +13,16 @@ defmodule NexBase do
     config = repo_config(adapter, url, opts[:pool_size] || 10, opts)
     conn = %Conn{name: name, adapter: adapter, repo_module: repo, repo_config: config}
 
-    Application.put_env(:nex_base, :repo_config, config)
-    Application.put_env(:nex_base, name, config)
-    if first?, do: Application.put_env(:nex_base, :default_conn, conn)
-    Application.put_env(:nex_base, :adapter, adapter)
+    # Ecto merges the repo module's configuration into every named instance.
+    # Keep the default separate so e.g. its SSL options cannot leak to another DB.
+    if first? do
+      Application.put_env(:nex_base, :repo_config, config)
+      Application.put_env(:nex_base, :adapter, adapter)
+      Application.put_env(:nex_base, :default_conn, conn)
+    else
+      Application.put_env(:nex_base, name, config)
+    end
+
     if opts[:start], do: start_conn(conn)
     conn
   end
@@ -61,9 +64,12 @@ defmodule NexBase do
       raise "NexBase not initialized. Call NexBase.init/1 first."
   end
 
+  @transaction_conn {__MODULE__, :transaction_conn}
+  defp current_conn, do: Process.get(@transaction_conn) || default_conn()
+
   @doc "Returns the adapter for a connection (`:postgres` or `:sqlite`)."
   def adapter(%Conn{adapter: adapter}), do: adapter
-  def adapter, do: default_conn().adapter
+  def adapter, do: current_conn().adapter
 
   @doc "Start a table query with an explicit or default connection."
   def from(%Conn{} = conn, table) when is_binary(table), do: %Query{table: table, conn: conn}
@@ -320,18 +326,16 @@ defmodule NexBase do
         query!: "Execute raw SQL and raise on error."
       ] do
     @doc doc
-    def unquote(name)(%Conn{} = conn, sql, params) when is_binary(sql) and is_list(params),
-      do:
-        SQL.unquote(name)(
-          resolve_repo(conn),
-          normalize_placeholders(sql, conn.adapter),
-          params
-        )
+    def unquote(name)(%Conn{} = conn, sql, params) when is_binary(sql) and is_list(params) do
+      with_repo(conn, fn repo ->
+        repo.unquote(name)(normalize_placeholders(sql, conn.adapter), params)
+      end)
+    end
   end
 
   for name <- [:sql, :query, :query!] do
     def unquote(name)(sql, params \\ []) when is_binary(sql),
-      do: unquote(name)(default_conn(), sql, params)
+      do: unquote(name)(current_conn(), sql, params)
   end
 
   @doc "Insert rows with optional `:count` and `:default_to_null` settings."
@@ -367,7 +371,7 @@ defmodule NexBase do
 
   @doc "Call a PostgreSQL function with named arguments and optional `:head`, `:count`, and `:conn`."
   def rpc(function_name, params \\ %{}, opts \\ []) do
-    conn = opts[:conn] || default_conn()
+    conn = opts[:conn] || current_conn()
 
     if conn.adapter == :sqlite do
       raise "NexBase.rpc is not supported with SQLite (stored procedures are a PostgreSQL feature)"
@@ -382,7 +386,7 @@ defmodule NexBase do
 
     sql = "SELECT * FROM #{quote_ident(function_name)}(#{args})"
 
-    case SQL.query(resolve_repo(conn), sql, values) do
+    case query(conn, sql, values) do
       {:ok, %{rows: rows, columns: cols}} ->
         data = unless opts[:head], do: rows_to_maps(cols, rows)
         if opts[:count], do: {:ok, data, length(rows)}, else: {:ok, data}
@@ -392,10 +396,35 @@ defmodule NexBase do
     end
   end
 
-  @doc "Run a zero-arity function in a transaction with optional `:conn` and `:timeout`."
+  @doc """
+  Run a zero-arity function on `:conn` with an optional `:timeout` in milliseconds.
+
+  Returning `{:error, reason}` rolls back and returns that error. Any other value
+  commits as `{:ok, value}`. Exceptions roll back and propagate. Calls in this
+  process without an explicit connection use the transaction's connection.
+  """
   def transaction(fun, opts \\ []) when is_function(fun, 0) do
-    repo = resolve_repo(Keyword.get(opts, :conn) || default_conn())
-    repo.transaction(fun, timeout: Keyword.get(opts, :timeout, 60_000))
+    conn = opts[:conn] || current_conn()
+
+    with_repo(conn, fn repo ->
+      previous = Process.put(@transaction_conn, conn)
+
+      try do
+        repo.transaction(
+          fn ->
+            case fun.() do
+              {:error, reason} -> repo.rollback(reason)
+              value -> value
+            end
+          end,
+          timeout: Keyword.get(opts, :timeout, 60_000)
+        )
+      after
+        if previous,
+          do: Process.put(@transaction_conn, previous),
+          else: Process.delete(@transaction_conn)
+      end
+    end)
   end
 
   @doc "Execute a query and raise on error."
@@ -434,8 +463,6 @@ defmodule NexBase do
 
   @doc "Execute a select eagerly and return its rows."
   def stream(%Query{} = q, _opts \\ []) do
-    resolve_repo(q.conn || default_conn())
-
     case run(%{q | type: :select, throw_on_error: false}) do
       {:ok, rows, _} -> rows
       result -> unwrap_result(result)
@@ -446,9 +473,12 @@ defmodule NexBase do
   def run(%Query{throw_on_error: true} = query), do: run!(%{query | throw_on_error: false})
 
   def run(%Query{rollback: true} = query) do
-    repo = resolve_repo(query.conn || default_conn())
     tag = make_ref()
-    result = repo.transaction(fn -> repo.rollback({tag, run(%{query | rollback: false})}) end)
+
+    result =
+      with_repo(query.conn || current_conn(), fn repo ->
+        repo.transaction(fn -> repo.rollback({tag, run(%{query | rollback: false})}) end)
+      end)
 
     case result do
       {:error, {^tag, inner}} -> inner || {:ok, []}
@@ -458,174 +488,220 @@ defmodule NexBase do
 
   def run(%Query{type: type} = query)
       when type in [:select, :insert, :upsert, :update, :delete] do
-    conn = query.conn || default_conn()
-    repo = resolve_repo(conn)
+    conn = query.conn || current_conn()
 
-    case type do
-      :select -> run_select(query, repo, conn.adapter)
-      _ -> mutation_result(run_mutation(query, repo, conn.adapter), query)
-    end
+    with_repo(conn, fn repo ->
+      case type do
+        :select -> run_select(query, repo, conn.adapter)
+        _ -> run_mutation(query, repo, conn.adapter)
+      end
+    end)
   rescue
     e -> {:error, e}
   end
 
-  defp run_mutation(%Query{type: :insert} = q, repo, adapter) do
-    rows = prepare_rows(q.data, q.default_to_null)
+  defp table_sql(%{schema: nil, table: table}), do: quote_ident(table)
+  defp table_sql(%{schema: schema, table: table}), do: join_idents([schema, table], ".")
 
-    if q.returning and adapter == :sqlite do
-      sqlite_insert(repo, q, rows, nil)
+  defp run_mutation(q, repo, adapter) do
+    # SQLite upserts historically return the stored rows even without a trailing select.
+    q = if adapter == :sqlite and q.type == :upsert, do: %{q | returning: true}, else: q
+    run = fn -> mutation_result(execute_mutation(q, repo, adapter), q) end
+
+    # An ambiguous result must not commit. Heterogeneous inserts can also span
+    # statements when the database supplies defaults for different columns.
+    if (q.returning and (q.single or q.maybe_single)) or
+         (is_list(q.data) and length(q.data) > 1) do
+      case repo.transaction(fn ->
+             case run.() do
+               {:error, reason} -> repo.rollback(reason)
+               result -> result
+             end
+           end) do
+        {:ok, result} -> result
+        {:error, reason} -> {:error, reason}
+      end
     else
-      repo.insert_all(q.table, rows, returning_opts(q))
+      run.()
     end
   end
 
-  defp run_mutation(%Query{type: :upsert} = q, repo, adapter) do
-    opts = q.upsert_opts
-    target = opts[:on_conflict]
-    action = if opts[:ignore_duplicates], do: :nothing, else: :replace_all
-    rows = prepare_rows(q.data, Keyword.get(opts, :default_to_null, true))
+  defp execute_mutation(%{type: type, data: []}, _, _) when type in [:insert, :upsert],
+    do: {0, nil}
 
-    if adapter == :sqlite do
-      # The SQLite Ecto adapter cannot replace all fields in a schemaless upsert.
-      sqlite_insert(repo, q, rows, {action, target})
-    else
-      opts = [on_conflict: action] ++ if(target, do: [conflict_target: target], else: [])
-      repo.insert_all(q.table, rows, opts ++ returning_opts(q))
-    end
-  end
+  defp execute_mutation(%{type: type} = q, repo, adapter) when type in [:insert, :upsert] do
+    rows = Enum.map(List.wrap(q.data), &write_row(&1, q.default_to_null))
+    conflict = conflict_target(repo, q, adapter)
 
-  defp run_mutation(%Query{} = q, repo, adapter) do
-    # Raw writes must enforce the same unsupported-filter errors as Ecto writes.
-    ecto = apply_mutation_filters(q, adapter)
-
-    cond do
-      adapter == :sqlite and (q.returning or q.max_affected != nil) -> sqlite_mutation(repo, q)
-      q.max_affected != nil and adapter == :postgres -> postgres_limited_mutation(repo, q)
-      q.type == :update -> update_all(repo, ecto, q)
-      q.type == :delete -> repo.delete_all(ecto, returning_opts(q))
-    end
-  end
-
-  defp update_all(repo, ecto, q),
-    do: repo.update_all(ecto, [set: Enum.to_list(q.data)] ++ returning_opts(q))
-
-  defp prepare_rows(data, defaults?) do
-    rows = if is_list(data), do: data, else: [data]
-    if defaults?, do: rows, else: Enum.map(rows, &omit_nil_values/1)
-  end
-
-  defp omit_nil_values(row), do: Map.new(Enum.reject(row, fn {_k, v} -> is_nil(v) end))
-  defp returning_opts(%Query{returning: false}), do: []
-  defp returning_opts(%Query{select: []}), do: [returning: true]
-
-  defp returning_opts(%Query{select: fields}),
-    do: [returning: Enum.map(fields, &returning_field/1)]
-
-  defp returning_field(col), do: col |> split_alias() |> hd() |> String.to_atom()
-
-  defp sqlite_insert(_repo, _q, [], _conflict), do: {0, nil}
-
-  defp sqlite_insert(repo, q, rows, conflict) do
-    keys = rows |> Enum.flat_map(&Map.keys/1) |> Enum.uniq()
-    columns = Enum.map(keys, &to_string/1)
-    row_sql = "(" <> Enum.map_join(columns, ", ", fn _ -> "?" end) <> ")"
-    values_sql = Enum.map_join(rows, ", ", fn _ -> row_sql end)
-    params = Enum.flat_map(rows, fn row -> Enum.map(keys, &Map.get(row, &1)) end)
-
-    sql =
-      "INSERT INTO #{quote_ident(q.table)} (#{join_idents(columns)}) VALUES #{values_sql}"
-
-    sqlite_returning(repo, q, sql <> conflict_sql(columns, conflict), params)
-  end
-
-  defp conflict_sql(_columns, nil), do: ""
-
-  defp conflict_sql(columns, {action, target}) do
-    targets =
-      cond do
-        is_nil(target) -> columns
-        is_atom(target) or is_binary(target) -> [to_string(target)]
-        is_list(target) -> Enum.map(target, &to_string/1)
-        true -> columns
+    # Keep input order when rows omit different keys. SQLite has no per-cell DEFAULT.
+    batches =
+      if q.default_to_null do
+        columns = rows |> Enum.flat_map(&Map.keys/1) |> Enum.uniq()
+        [{columns, rows}]
+      else
+        rows |> Enum.chunk_by(&Map.keys/1) |> Enum.map(&{Map.keys(hd(&1)), &1})
       end
 
+    results =
+      Enum.flat_map(batches, fn
+        {[], rows} -> for _ <- rows, do: insert_rows(repo, q, adapter, [], [%{}], conflict)
+        {columns, rows} -> [insert_rows(repo, q, adapter, columns, rows, conflict)]
+      end)
+
+    count = Enum.sum(for {count, _} <- results, do: count)
+    rows = if q.returning, do: Enum.flat_map(results, &elem(&1, 1))
+    {count, rows}
+  end
+
+  defp execute_mutation(q, repo, adapter) do
+    {base, values} = mutation_sql(q, adapter)
+    {where, params} = build_where(q, adapter, length(values) + 1)
+
+    sql =
+      if not is_nil(q.max_affected) do
+        unless is_integer(q.max_affected) and q.max_affected >= 0 do
+          raise ArgumentError, "Expected a non-negative max_affected"
+        end
+
+        {identity, columns} =
+          case adapter do
+            :sqlite ->
+              id = sqlite_rowid(repo, q)
+              {id, id}
+
+            # A ctid is unique only within its physical partition.
+            :postgres ->
+              {"(tableoid, ctid)", "tableoid, ctid"}
+          end
+
+        candidates =
+          "SELECT #{columns} FROM #{table_sql(q)}#{where}#{build_order(q.order_by)} LIMIT #{q.max_affected}"
+
+        "#{base} WHERE #{identity} IN (#{candidates})"
+      else
+        base <> where
+      end
+
+    execute_write(repo, q, adapter, sql, bind_params(values, adapter) ++ params)
+  end
+
+  defp write_row(row, default_to_null) do
+    normalized = Map.new(row, fn {key, value} -> {to_string(key), value} end)
+    if map_size(normalized) != map_size(row), do: raise(ArgumentError, "Duplicate write column")
+
+    if default_to_null,
+      do: normalized,
+      else: Map.reject(normalized, fn {_, value} -> is_nil(value) end)
+  end
+
+  defp insert_rows(repo, q, adapter, columns, rows, conflict) do
+    params = for row <- rows, col <- columns, do: Map.get(row, col)
+
+    values =
+      cond do
+        columns == [] and adapter == :sqlite and conflict != nil ->
+          # DEFAULT VALUES cannot carry an ON CONFLICT clause on SQLite.
+          # A NULL rowid requests a fresh automatic id and preserves all defaults.
+          "(#{sqlite_rowid(repo, q)}) VALUES (NULL)"
+
+        columns == [] ->
+          "DEFAULT VALUES"
+
+        true ->
+          width = length(columns)
+
+          slots =
+            rows
+            |> Enum.with_index()
+            |> Enum.map_join(", ", fn {_, i} ->
+              row = Enum.map_join(1..width, ", ", &placeholder(i * width + &1, adapter))
+              "(#{row})"
+            end)
+
+          "(#{join_idents(columns)}) VALUES #{slots}"
+      end
+
+    sql = "INSERT INTO #{table_sql(q)} #{values}" <> conflict_sql(columns, conflict)
+    execute_write(repo, q, adapter, sql, bind_params(params, adapter))
+  end
+
+  defp conflict_target(_repo, %{type: :insert}, _adapter), do: nil
+
+  defp conflict_target(repo, q, adapter) do
+    ignore = q.upsert_opts[:ignore_duplicates]
+
+    case q.upsert_opts[:on_conflict] do
+      nil when ignore ->
+        {true, []}
+
+      nil ->
+        case primary_key(repo, q, adapter) do
+          [] ->
+            raise ArgumentError,
+                  "Upsert requires a primary key or an explicit :on_conflict target"
+
+          keys ->
+            {false, keys}
+        end
+
+      [] ->
+        raise ArgumentError, "Empty :on_conflict target"
+
+      keys ->
+        {ignore, Enum.map(List.wrap(keys), &to_string/1)}
+    end
+  end
+
+  defp primary_key(repo, q, :sqlite) do
+    sqlite_columns(repo, q)
+    |> Enum.filter(&(Enum.at(&1, 5) > 0))
+    |> Enum.sort_by(&Enum.at(&1, 5))
+    |> Enum.map(&Enum.at(&1, 1))
+  end
+
+  defp primary_key(repo, q, :postgres) do
+    sql = """
+    SELECT a.attname FROM pg_catalog.pg_index i
+    JOIN pg_catalog.pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+    WHERE i.indrelid = $1::text::regclass AND i.indisprimary
+      AND array_position(i.indkey, a.attnum) < i.indnkeyatts
+    ORDER BY array_position(i.indkey, a.attnum)
+    """
+
+    for [name] <- repo.query!(sql, [table_sql(q)]).rows, do: name
+  end
+
+  defp conflict_sql(_, nil), do: ""
+  defp conflict_sql(_, {true, []}), do: " ON CONFLICT DO NOTHING"
+
+  defp conflict_sql(columns, {ignore, targets}) do
     updates = for col <- columns, col not in targets, do: quote_ident(col)
     prefix = " ON CONFLICT (#{join_idents(targets)}) DO "
 
-    if action == :nothing or updates == [] do
+    if ignore or updates == [] do
       prefix <> "NOTHING"
     else
       prefix <> "UPDATE SET " <> Enum.map_join(updates, ", ", &"#{&1} = excluded.#{&1}")
     end
   end
 
-  defp sqlite_mutation(repo, q) do
-    {base, values} = mutation_sql(q, :sqlite)
-    {where, params} = build_where(q, :sqlite)
-
-    sql =
-      if q.max_affected do
-        # SQLite's optional UPDATE/DELETE LIMIT extension is not always compiled in.
-        table = quote_ident(q.table)
-        id = sqlite_rowid(repo, table)
-        "#{base} WHERE #{id} IN (SELECT #{id} FROM #{table}#{where} LIMIT #{q.max_affected})"
-      else
-        base <> where
-      end
-
-    if q.returning do
-      sqlite_returning(repo, q, sql, values ++ params)
-    else
-      returned_mutation(SQL.query!(repo, sql, values ++ params), false, [])
-    end
+  defp sqlite_columns(repo, q) do
+    db = if q.schema, do: quote_ident(q.schema) <> ".", else: ""
+    repo.query!("PRAGMA #{db}table_xinfo(#{quote_ident(q.table)})", []).rows
   end
 
-  defp sqlite_rowid(repo, table) do
+  defp sqlite_rowid(repo, q) do
     # A declared column can shadow a rowid alias and match more rows than the cap.
-    %{rows: rows} = SQL.query!(repo, "PRAGMA table_xinfo(#{table})", [])
-    columns = Enum.map(rows, &String.downcase(Enum.at(&1, 1)))
+    columns = Enum.map(sqlite_columns(repo, q), &String.downcase(Enum.at(&1, 1)))
 
     Enum.find(~w(rowid _rowid_ oid), &(&1 not in columns)) ||
       raise ArgumentError, "No unshadowed SQLite rowid available for max_affected"
   end
 
-  defp sqlite_returning(repo, q, sql, params) do
-    cols = select_columns(q.select, &quote_returning_field/1)
-    names = sqlite_column_names(repo, q)
-    result = SQL.query!(repo, sql <> " RETURNING " <> cols, params)
-    returned_mutation(result, true, names)
-  end
+  defp mutation_sql(%{type: :delete} = q, _adapter), do: {"DELETE FROM #{table_sql(q)}", []}
 
-  # Exqlite can return mutation rows without column metadata.
-  defp sqlite_column_names(repo, %{table: table, select: []}) do
-    case SQL.query(repo, "PRAGMA table_info(#{quote_ident(table)})", []) do
-      {:ok, %{rows: rows}} -> Enum.map(rows, &Enum.at(&1, 1))
-      _ -> []
-    end
-  end
-
-  defp sqlite_column_names(_repo, q), do: Enum.map(q.select, &projection_name/1)
-  defp projection_name(col), do: col |> split_alias() |> List.last()
-
-  defp postgres_limited_mutation(repo, q) do
-    {base, values} = mutation_sql(q, :postgres)
-    {where, params} = build_where(q, :postgres, length(values) + 1)
-    table = quote_ident(q.table)
-    # A ctid is unique only within its physical table, including each partition.
-    sql =
-      "#{base} WHERE (tableoid, ctid) IN " <>
-        "(SELECT tableoid, ctid FROM #{table}#{where} LIMIT #{q.max_affected})"
-
-    returning = if q.returning, do: " RETURNING " <> select_columns(q.select), else: ""
-    result = SQL.query!(repo, sql <> returning, values ++ params)
-    returned_mutation(result, q.returning, [])
-  end
-
-  defp mutation_sql(%Query{type: :delete, table: table}, _adapter),
-    do: {"DELETE FROM #{quote_ident(table)}", []}
-
-  defp mutation_sql(%Query{type: :update, table: table, data: data}, adapter) do
-    {cols, values} = Enum.unzip(data)
+  defp mutation_sql(%{type: :update} = q, adapter) do
+    {cols, values} = q.data |> write_row(true) |> Enum.unzip()
 
     set =
       cols
@@ -634,31 +710,69 @@ defmodule NexBase do
         "#{quote_ident(col)} = #{placeholder(i, adapter)}"
       end)
 
-    {"UPDATE #{quote_ident(table)} SET #{set}", values}
+    {"UPDATE #{table_sql(q)} SET #{set}", values}
+  end
+
+  defp execute_write(repo, q, adapter, sql, params) do
+    fields = if q.select == ["*"], do: [], else: q.select
+
+    returning =
+      if q.returning,
+        do: " RETURNING " <> select_columns(fields, &quote_returning_field/1),
+        else: ""
+
+    result = repo.query!(sql <> returning, params)
+
+    # Exqlite can return mutation rows without column metadata.
+    names =
+      if adapter == :sqlite and q.returning and result.columns in [nil, []] do
+        case fields do
+          [] ->
+            for [_, name, _, _, _, _, hidden] <- sqlite_columns(repo, q), hidden != 1, do: name
+
+          _ ->
+            Enum.map(fields, &(split_alias(&1) |> List.last()))
+        end
+      end
+
+    returned_mutation(result, q.returning, names)
   end
 
   defp returned_mutation(%{num_rows: count}, false, _names), do: {count, nil}
 
   defp returned_mutation(%{columns: cols, rows: rows}, true, names) do
-    cols = Enum.map(if(cols == [], do: names, else: cols), &String.to_atom/1)
+    cols = Enum.map(if(cols in [nil, []], do: names, else: cols), &returning_key/1)
     {length(rows), rows_to_maps(cols, rows)}
   end
 
+  # Preserve existing atom projections without interning arbitrary identifiers.
+  defp returning_key(column) do
+    String.to_existing_atom(column)
+  rescue
+    ArgumentError -> column
+  end
+
   defp mutation_result({count, rows}, q) do
-    data = mutation_data(count, rows)
+    data =
+      if q.returning and rows == [] and (q.single or q.maybe_single),
+        do: [],
+        else: mutation_data(count, rows)
+
     result = if is_nil(q.count), do: {:ok, data}, else: {:ok, data, count}
     handle_single(result, q)
   end
 
   defp mutation_data(count, rows) when rows in [[], nil], do: %{count: count}
-  defp mutation_data(count, rows), do: %{count: count, data: Enum.map(rows, &normalize_row/1)}
+  defp mutation_data(count, rows), do: %{count: count, data: rows}
 
-  defp normalize_row(%_{} = row), do: Map.from_struct(row)
-  defp normalize_row(row) when is_map(row), do: row
+  defp with_repo(%Conn{repo_module: repo, name: name}, fun) do
+    previous = repo.put_dynamic_repo(name)
 
-  defp resolve_repo(%Conn{repo_module: repo, name: name}) do
-    if name != repo, do: repo.put_dynamic_repo(name)
-    repo
+    try do
+      fun.(repo)
+    after
+      repo.put_dynamic_repo(previous)
+    end
   end
 
   defp run_select(q, repo, adapter) do
@@ -670,12 +784,12 @@ defmodule NexBase do
         true -> select_columns(q.select)
       end
 
-    table = if q.schema, do: join_idents([q.schema, q.table], "."), else: quote_ident(q.table)
+    table = table_sql(q)
     {where, params} = build_where(q, adapter)
     tail = where <> build_order(q.order_by) <> select_page(q, adapter)
     sql = "#{explain_prefix(q.explain_opts)}SELECT #{columns} FROM #{table}#{tail}"
 
-    with {:ok, %{rows: rows, columns: cols}} <- SQL.query(repo, sql, params) do
+    with {:ok, %{rows: rows, columns: cols}} <- repo.query(sql, params) do
       select_result(q, rows, cols, {table, where, params}, repo, adapter)
     end
   end
@@ -695,7 +809,7 @@ defmodule NexBase do
   defp explain_prefix(opts) do
     flags = for flag <- @explain_flags, opts[flag], do: String.upcase(Atom.to_string(flag))
     flags = if opts[:format] == :json, do: flags ++ ["FORMAT JSON"], else: flags
-    "EXPLAIN (#{Enum.join(flags, ", ")}) "
+    if flags == [], do: "EXPLAIN ", else: "EXPLAIN (#{Enum.join(flags, ", ")}) "
   end
 
   defp select_columns(fields, quote_field \\ &quote_select_field/1),
@@ -728,7 +842,7 @@ defmodule NexBase do
   defp rows_to_csv(cols, rows) do
     header = csv_line(cols)
     body = Enum.map_join(rows, "\n", &csv_line/1)
-    if body == "", do: header, else: header <> "\n" <> body
+    if rows == [], do: header, else: header <> "\n" <> body
   end
 
   defp csv_line(row), do: Enum.map_join(row, ",", &csv_escape/1)
@@ -742,9 +856,8 @@ defmodule NexBase do
 
   defp csv_escape(val), do: to_string(val)
 
-  defp rows_to_geojson(cols, rows) do
-    keys = Enum.map(cols, &String.to_atom/1)
-    idx = Enum.find_index(keys, &(&1 in [:geometry, :geom, :geom_geojson]))
+  defp rows_to_geojson(keys, rows) do
+    idx = Enum.find_index(keys, &(&1 in ["geometry", "geom", "geom_geojson"]))
     geom_key = if idx, do: Enum.at(keys, idx)
 
     features =
@@ -782,61 +895,66 @@ defmodule NexBase do
 
   defp attach_count(data, q, source, repo, adapter) do
     {sql, params} = count_sql(q.count, source, q.table, adapter)
-    total = read_count(SQL.query(repo, sql, params), q.count, length(data))
-    {:ok, data, total}
+
+    with {:ok, %{rows: rows}} <- repo.query(sql, params) do
+      case rows do
+        [[n]] when is_integer(n) -> {:ok, data, n}
+        [[[%{"Plan" => %{"Plan Rows" => n}}]]] when is_integer(n) -> {:ok, data, n}
+        _ -> {:error, %RuntimeError{message: "Unexpected count result"}}
+      end
+    end
   end
 
   # SQLite has no PostgreSQL planner estimates. Count all matches before pagination.
   defp count_sql(_, {table, where, params}, _, :sqlite),
     do: {"SELECT COUNT(*) FROM #{table}#{where}", params}
 
-  defp count_sql(:planned, _, table, adapter),
-    do:
-      {"SELECT reltuples::bigint FROM pg_class WHERE relname = " <> placeholder(1, adapter),
-       [table]}
+  defp count_sql(:exact, {table, where, params}, _, :postgres),
+    do: {"SELECT COUNT(*) FROM #{table}#{where}", params}
 
-  defp count_sql(mode, {table, where, params}, _, _) when mode in [:exact, :estimated] do
-    prefix = if mode == :exact, do: "SELECT COUNT(*)", else: "EXPLAIN SELECT *"
-    {"#{prefix} FROM #{table}#{where}", params}
-  end
-
-  defp read_count({:ok, %{rows: [[n]]}}, _mode, _) when is_number(n), do: trunc(n)
-
-  defp read_count({:ok, %{rows: [[n]]}}, _mode, fallback) when is_binary(n) do
-    case Integer.parse(n) do
-      {count, _} -> count
-      :error -> fallback
-    end
-  end
-
-  defp read_count({:ok, %{rows: rows}}, :estimated, _) when is_list(rows) do
-    Enum.find_value(rows, 0, fn [line] ->
-      case Regex.run(~r/rows=(\d+)/, to_string(line)) do
-        [_, n] -> String.to_integer(n)
-        _ -> nil
-      end
-    end)
-  end
-
-  defp read_count(_result, _mode, fallback), do: fallback
+  defp count_sql(mode, {table, where, params}, _, :postgres) when mode in [:planned, :estimated],
+    do: {"EXPLAIN (FORMAT JSON) SELECT * FROM #{table}#{where}", params}
 
   # The same WHERE compiler serves reads, counts, and raw writes.
   defp build_where(query, adapter, first_param \\ 1)
   defp build_where(%{filters: [], not_filters: [], or_filters: []}, _, _), do: {"", []}
 
   defp build_where(q, adapter, first_param) do
+    if q.type in [:update, :delete] do
+      validate_group!(q.not_filters)
+
+      # SQLite's approximate array and text-search SELECT fallbacks must never choose rows to mutate.
+      if adapter == :sqlite, do: validate_group!(q.filters)
+    end
+
     {plain, state} = compile_filters(q.filters, {[], first_param}, adapter)
     {negated, state} = compile_filters(q.not_filters, state, adapter)
 
     {groups, {params, _}} =
       Enum.map_reduce(q.or_filters, state, fn group, state ->
-        {clauses, state} = compile_filters(unwrap_group(group), state, adapter)
-        {"(" <> Enum.join(clauses, " OR ") <> ")", state}
+        filters = unwrap_group(group)
+        if q.type in [:update, :delete], do: validate_group!(filters)
+        {clauses, state} = compile_filters(filters, state, adapter)
+
+        if clauses == [],
+          do: {"1 = 0", state},
+          else: {"(" <> Enum.join(clauses, " OR ") <> ")", state}
       end)
 
     clauses = plain ++ Enum.map(negated, &"NOT (#{&1})") ++ groups
-    {" WHERE " <> Enum.join(clauses, " AND "), Enum.reverse(params)}
+    {" WHERE " <> Enum.join(clauses, " AND "), bind_params(Enum.reverse(params), adapter)}
   end
+
+  # Exqlite otherwise binds boolean atoms as the text "true" or "false".
+  defp bind_params(params, :sqlite) do
+    Enum.map(params, fn
+      true -> 1
+      false -> 0
+      value -> value
+    end)
+  end
+
+  defp bind_params(params, _), do: params
 
   defp compile_filters(filters, state, adapter) do
     Enum.map_reduce(filters, state, fn filter, {params, idx} ->
@@ -849,17 +967,10 @@ defmodule NexBase do
   defp unwrap_group({group, referenced_table: _}), do: group
   defp unwrap_group(group), do: group
 
-  @comparisons [
-    eq: {:==, :neq, "="},
-    neq: {:!=, :eq, "!="},
-    gt: {:>, :lte, ">"},
-    lt: {:<, :gte, "<"},
-    gte: {:>=, :lt, ">="},
-    lte: {:<=, :gt, "<="}
-  ]
+  @comparisons [eq: "=", neq: "!=", gt: ">", lt: "<", gte: ">=", lte: "<="]
   @patterns [like: "LIKE", nlike: "NOT LIKE", ilike: "ILIKE", nilike: "NOT ILIKE"]
   @array_ops [cs: "@>", cd: "<@", ov: "&&"]
-  @range_ops [sl: "<<", sr: ">>", nxr: "&>", nxl: "&<", adj: "-|-"]
+  @range_ops [sl: "<<", sr: ">>", nxr: "&<", nxl: "&>", adj: "-|-"]
   @search_ops [
     fts: "plainto_tsquery",
     plfts: "plainto_tsquery",
@@ -867,11 +978,19 @@ defmodule NexBase do
     wfts: "websearch_to_tsquery"
   ]
   @search_names Keyword.keys(@search_ops)
-  @sql_ops Map.new(
-             Enum.map(@comparisons, fn {op, {_, _, sql}} -> {op, sql} end) ++
-               @patterns ++ @array_ops ++ @range_ops
-           )
+  @sql_ops Map.new(@comparisons ++ @patterns ++ @array_ops ++ @range_ops)
   @sqlite_ops %{ilike: "LIKE", nilike: "NOT LIKE", cd: "=", ov: "="}
+
+  # Only exact predicates are safe in SQLite writes and grouped mutations.
+  @basic_ops Keyword.keys(@comparisons ++ @patterns) ++ [:is, :in]
+  defp validate_group!(filters) do
+    for {op, _, _} <- filters, op not in @basic_ops do
+      raise ArgumentError, "Unsupported filter operator for this write: #{inspect(op)}"
+    end
+  end
+
+  defp filter_to_sql({:is, col, :unknown}, idx, :sqlite),
+    do: filter_to_sql({:is, col, nil}, idx, :sqlite)
 
   defp filter_to_sql({:is, col, val}, idx, adapter) do
     case Map.fetch(
@@ -902,13 +1021,15 @@ defmodule NexBase do
   defp filter_to_sql({op, {col, config}, text}, idx, _) when op in @search_names do
     # Bind both configuration and search text. Only the static function name becomes SQL.
     func = Keyword.fetch!(@search_ops, op)
-    config_slot = "$#{idx}::regconfig"
+    config_slot = "$#{idx}::text::regconfig"
 
     sql =
       "to_tsvector(#{config_slot}, #{quote_ident(col)}) @@ #{func}(#{config_slot}, $#{idx + 1})"
 
     {sql, [config, text], idx + 2}
   end
+
+  defp filter_to_sql({:cs, _col, []}, idx, :sqlite), do: {"1 = 1", [], idx}
 
   defp filter_to_sql({:cs, col, values}, idx, :sqlite) do
     filters = Enum.map(values, &{:like, col, "%#{inspect(&1)}%"})
@@ -925,7 +1046,12 @@ defmodule NexBase do
     {"#{quote_ident(col)} #{sql_op} #{placeholder(idx, adapter)}", [val], idx + 1}
   end
 
-  defp sql_operator(op), do: Map.get_lazy(@sql_ops, op, fn -> Atom.to_string(op) end)
+  defp sql_operator(op) do
+    Map.get_lazy(@sql_ops, op, fn ->
+      raise ArgumentError, "Unsupported filter operator: #{inspect(op)}"
+    end)
+  end
+
   defp placeholder(_idx, :sqlite), do: "?"
   defp placeholder(idx, _), do: "$#{idx}"
 
@@ -947,7 +1073,19 @@ defmodule NexBase do
     end
   end
 
-  defp normalize_placeholders(sql, :sqlite), do: Regex.replace(~r/\$\d+/, sql, "?")
+  # Preserve SQL literals, quoted identifiers, comments and identifier suffixes.
+  # SQLite's ?NNN binds by slot, including repeated and out-of-order references.
+  defp normalize_placeholders(sql, :sqlite) do
+    slots = ~r"""
+    (?:
+      '(?:''|[^'])*' | "(?:""|[^"])*" | `(?:``|[^`])*` | \[[^\]]*\]
+      | --[^\n]* | /\*.*?(?:\*/|\z) | [a-zA-Z_\x80-\xff][\w$\x80-\xff]*
+    )(*SKIP)(*F) | \$(\d+)(?![\w$\x80-\xff])
+    """xs
+
+    Regex.replace(slots, sql, "?\\1")
+  end
+
   defp normalize_placeholders(sql, _), do: sql
 
   defp quote_ident(ident) when is_atom(ident), do: quote_ident(Atom.to_string(ident))
@@ -994,102 +1132,4 @@ defmodule NexBase do
     web_search: :wfts
   }
   defp normalize_operator(op), do: Map.get(@aliases, op, op)
-
-  # Ecto writes distinguish standalone, negated, and grouped filters.
-  defp apply_mutation_filters(q, adapter) do
-    source = q.table
-
-    base =
-      Enum.reduce(
-        q.filters,
-        Ecto.Query.from(t in source),
-        &apply_dynamic(&2, write_filter(&1, adapter))
-      )
-
-    base = Enum.reduce(q.not_filters, base, &apply_dynamic(&2, negated_filter(&1, adapter)))
-    Enum.reduce(q.or_filters, base, &apply_or_group(&2, unwrap_group(&1), adapter))
-  end
-
-  defp apply_dynamic(query, dynamic), do: where(query, ^dynamic)
-  defp apply_or_group(query, [], _adapter), do: query
-
-  defp apply_or_group(query, [first | rest], adapter) do
-    dynamic =
-      Enum.reduce(rest, basic_filter(first, adapter), fn filter, acc ->
-        next = basic_filter(filter, adapter)
-        dynamic(^acc or ^next)
-      end)
-
-    apply_dynamic(query, dynamic)
-  end
-
-  for {name, {operator, _inverse, _sql}} <- @comparisons do
-    defp basic_filter({unquote(name), col, val}, _),
-      do: dynamic([t], unquote(operator)(field(t, ^col), ^val))
-  end
-
-  defp basic_filter({:ilike, col, value}, :sqlite), do: basic_filter({:like, col, value}, :sqlite)
-  defp basic_filter({:nilike, co, v}, :sqlite), do: basic_filter({:nlike, co, v}, :sqlite)
-
-  for {name, inverse, function} <- [{:like, :nlike, :like}, {:ilike, :nilike, :ilike}] do
-    defp basic_filter({unquote(name), col, pattern}, _),
-      do: dynamic([t], unquote(function)(field(t, ^col), ^pattern))
-
-    defp basic_filter({unquote(inverse), col, pattern}, _),
-      do: dynamic([t], not unquote(function)(field(t, ^col), ^pattern))
-  end
-
-  defp basic_filter({:is, col, nil}, _), do: dynamic([t], is_nil(field(t, ^col)))
-  defp basic_filter({:is, col, val}, _), do: dynamic([t], field(t, ^col) == ^val)
-  defp basic_filter({:in, col, vals}, _), do: dynamic([t], field(t, ^col) in ^vals)
-
-  defp basic_filter(filter, _) do
-    raise "Unsupported filter operator for Ecto-based update/delete OR groups: #{inspect(filter)}"
-  end
-
-  defp negated_filter({:is, col, nil}, _), do: dynamic([t], not is_nil(field(t, ^col)))
-  defp negated_filter({:is, col, val}, _), do: dynamic([t], field(t, ^col) != ^val)
-
-  defp negated_filter({:in, col, vals}, _), do: dynamic([t], field(t, ^col) not in ^vals)
-
-  @inverse Map.new(
-             Enum.map(@comparisons, fn {op, {_, inverse, _}} -> {op, inverse} end) ++
-               [like: :nlike, nlike: :like, ilike: :nilike, nilike: :ilike]
-           )
-  defp negated_filter({op, col, val}, adapter) when is_map_key(@inverse, op),
-    do: basic_filter({Map.fetch!(@inverse, op), col, val}, adapter)
-
-  defp negated_filter(filter, _),
-    do: raise("Unsupported NOT filter operator for Ecto-based update/delete: #{inspect(filter)}")
-
-  @basic_filter_ops Keyword.keys(@comparisons) ++ Keyword.keys(@patterns) ++ [:is, :in]
-  defp write_filter({:is, col, :null}, adapter), do: basic_filter({:is, col, nil}, adapter)
-
-  defp write_filter({op, _, _} = filter, adapter) when op in @basic_filter_ops,
-    do: basic_filter(filter, adapter)
-
-  for {op, sql} <- @array_ops do
-    expr = "? #{sql} ?"
-
-    defp write_filter({unquote(op), col, vals}, _),
-      do: dynamic([t], fragment(unquote(expr), field(t, ^col), type(^vals, {:array, :any})))
-  end
-
-  for {op, sql} <- @range_ops do
-    defp write_filter({unquote(op), col, val}, _),
-      do: dynamic([t], fragment(unquote("? #{sql} ?"), field(t, ^col), ^val))
-  end
-
-  for {op, func} <- @search_ops do
-    expr = "to_tsvector(?, ?) @@ #{func}(?, ?)"
-
-    defp write_filter({unquote(op), {col, cfg}, text}, _),
-      do: dynamic([t], fragment(unquote(expr), ^cfg, field(t, ^col), ^cfg, ^text))
-  end
-
-  defp write_filter(filter, _) do
-    raise "Unsupported filter operator for Ecto-based update/delete: #{inspect(filter)}. " <>
-            "Supported operators are: eq, neq, gt, lt, gte, lte, like, nlike, ilike, nilike, is, in, " <>
-            "and array/range operators (cs, cd, ov, sl, sr, nxr, nxl, adj), plus fts/plfts/phfts/wfts."
-  end
 end
